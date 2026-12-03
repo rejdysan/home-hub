@@ -570,6 +570,11 @@ const NhlTile = {
         return next ? `${status} · G${next.series_game || ''} ${this.formatTime(next.start_utc)}` : status;
     },
 
+    /**
+     * One series card. size: 'sm' / 'lg' / 'xl' for the round being played
+     * (fewer teams left → bigger card), 'next' for a later round: a compact
+     * card with just logos and wins, so the current round gets the width.
+     */
     bracketCard(s, size, d) {
         const team = t => {
             if (!t) {
@@ -588,19 +593,24 @@ const NhlTile = {
         };
         const live = s && s.top && s.bottom && !s.winner && (s.top.wins + s.bottom.wins) > 0;
         // Notes only on the bigger cards; always rendered so paired cards keep equal heights
-        const note = size === 'sm' ? '' : `<div class="nhl-bnote">${this.seriesNote(s, d) || '&nbsp;'}</div>`;
+        const note = size === 'sm' || size === 'next' ? '' : `<div class="nhl-bnote">${this.seriesNote(s, d) || '&nbsp;'}</div>`;
         return `<div class="nhl-bs nhl-bs-${size}${s && s.winner ? ' done' : ''}${live ? ' active' : ''}">
                     ${team(s && s.top)}${team(s && s.bottom)}${note}
                 </div>`;
     },
 
+    /** Columns of one conference, from the current round inwards (West mirrored: inwards = leftwards). */
     bracketSide(map, conf, stage, size, d) {
         const letters = conf === 'east'
             ? { 1: ['A', 'B', 'C', 'D'], 2: ['I', 'J'], 3: ['M'] }
             : { 1: ['E', 'F', 'G', 'H'], 2: ['K', 'L'], 3: ['N'] };
+        // Spelled out over the round being played; short over the narrow later-round columns
+        const labels = { 1: 'Round 1', 2: 'Round 2', 3: conf === 'east' ? 'East Final' : 'West Final' };
+        const shortLabels = { 2: 'R2', 3: 'CF' };
         const cols = [];
         for (let round = stage; round <= 3; round++) {
-            const cards = letters[round].map(l => this.bracketCard(map[l], size, d));
+            const current = round === stage;
+            const cards = letters[round].map(l => this.bracketCard(map[l], current ? size : 'next', d));
             let inner;
             if (cards.length === 1) {
                 inner = `<div class="nhl-bsingle">${cards[0]}</div>`;
@@ -608,8 +618,11 @@ const NhlTile = {
                 inner = '';
                 for (let i = 0; i < cards.length; i += 2) inner += `<div class="nhl-bpair">${cards[i]}${cards[i + 1]}</div>`;
             }
-            cols.push(`<div class="nhl-bcol"><div class="nhl-bcol-label">${['', 'Round 1', 'Round 2', conf === 'east' ? 'East Final' : 'West Final'][round]}</div><div class="nhl-bcol-body">${inner}</div></div>`);
+            cols.push(`<div class="nhl-bcol ${current ? 'cur' : 'next'}">` +
+                `<div class="nhl-bcol-label">${current ? labels[round] : shortLabels[round]}</div>` +
+                `<div class="nhl-bcol-body">${inner}</div></div>`);
         }
+        if (conf === 'west') cols.reverse();
         return `<div class="nhl-bside nhl-bside-${conf}">${cols.join('')}</div>`;
     },
 
@@ -625,9 +638,9 @@ const NhlTile = {
                 <div class="nhl-bconf"><span>East</span><span>West</span></div>
                 <div class="nhl-btree">
                     ${this.bracketSide(map, 'east', bracket.stage, size, d)}
-                    <div class="nhl-bcenter">
-                        <div class="nhl-bcol-label">Stanley Cup Final</div>
-                        <div class="nhl-bcol-body"><div class="nhl-bsingle">${this.bracketCard(map.O, size, d)}</div></div>
+                    <div class="nhl-bcenter next">
+                        <div class="nhl-bcol-label">Final</div>
+                        <div class="nhl-bcol-body"><div class="nhl-bsingle">${this.bracketCard(map.O, 'next', d)}</div></div>
                     </div>
                     ${this.bracketSide(map, 'west', bracket.stage, size, d)}
                 </div>
