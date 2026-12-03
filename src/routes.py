@@ -215,14 +215,26 @@ async def _fetch_nhl_json(client: httpx.AsyncClient, url: str, params: Optional[
     return None
 
 
-def _nhl_playoffs_active(bracket: NhlBracket | None, results: List[NhlScoreGame]) -> bool:
+def _nhl_playoffs_active(bracket: NhlBracket | None, results: List[NhlScoreGame],
+                         upcoming: List[NhlScoreGame]) -> bool:
     """
-    True while the playoffs are on: the bracket has matchups and the Cup is not
+    True while the playoffs are on: they have started and the Cup is not
     decided yet — or it was decided last night (the clinching game of the
     Stanley Cup Final is among last night's results), so the champion shows on
     the morning after and then the tile returns to the regular-season views.
+
+    During the regular season the bracket endpoint already returns a projected
+    "if the playoffs started today" bracket with full matchups, so matchups
+    alone mean nothing: the playoffs count as started only once a series has a
+    win or a playoff game is on last night's or tonight's scoreboard.
     """
     if bracket is None:
+        return False
+    started = (
+        any((t.wins if t else 0) > 0 for s in bracket.series for t in (s.top, s.bottom))
+        or any(g.game_type == NhlGameType.PLAYOFFS.value for g in results + upcoming)
+    )
+    if not started:
         return False
     if bracket.stage < 5:
         return True
@@ -292,7 +304,7 @@ async def update_nhl_data() -> None:
                 upcoming_date, upcoming = date, parse_nhl_score_games(data)
 
             # Phase: playoffs only while they are actually happening
-            active_bracket = bracket if _nhl_playoffs_active(bracket, results) else None
+            active_bracket = bracket if _nhl_playoffs_active(bracket, results, upcoming) else None
             phase = NhlPhase.PLAYOFFS.value if active_bracket else NhlPhase.REGULAR.value
 
             # 4) Standings (regular season only; the bracket replaces them in the playoffs)
