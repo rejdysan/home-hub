@@ -1,7 +1,9 @@
 """Low-frequency metrics. Detailed process inspection runs only on diagnostics requests."""
 
 import asyncio
+import math
 import socket
+import sqlite3
 import time
 
 import psutil
@@ -18,8 +20,12 @@ def temperature():
     try:
         sensors = psutil.sensors_temperatures()
         for key in THERMAL_SENSOR_PRIORITY:
-            if sensors.get(key.value):
-                return round(sensors[key.value][0].current, 1)
+            # Raspberry Pi kernels can expose cpu_thermal or cpu-thermal.
+            entries = sensors.get(key.value) or sensors.get(key.value.replace("_", "-"))
+            if entries:
+                value = entries[0].current
+                if value is not None and math.isfinite(value):
+                    return round(value, 1)
     except (AttributeError, OSError):
         pass
     return None
@@ -77,10 +83,25 @@ async def monitor_system():
             }
             previous = io
             last = now
+            # Only send changes visible at the precision of the header. The
+            # first CPU reading has no meaningful sampling window yet.
+            state.update(
+                "metrics",
+                {
+                    "cpu": round(stats["cpu"]) if state.history else None,
+                    "cpu_temp": round(stats["cpu_temp"]) if stats["cpu_temp"] is not None else None,
+                    "ram_pct": round(stats["ram_pct"]),
+                    "disk_pct": round(stats["disk_pct"]),
+                },
+            )
             state.history.append({"time": int(time.time()), **stats})
-            state.update("health", await asyncio.to_thread(health))
-        except Exception:
+        except (OSError, psutil.Error, TypeError, ValueError, OverflowError):
+            state.update("metrics", {})
             logger.exception("System monitor failed")
+        try:
+            state.update("health", await asyncio.to_thread(health))
+        except (OSError, psutil.Error):
+            logger.exception("Health check failed")
         await wait("system", period)
 
 
@@ -108,6 +129,6 @@ def diagnostics():
         processes = []
     try:
         db = database.get_database_stats()
-    except Exception:
+    except (OSError, sqlite3.Error):
         db = {}
     return {"processes": processes, "interfaces": network(), "db": db}

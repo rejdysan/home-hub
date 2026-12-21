@@ -8,7 +8,7 @@ Home Hub is a Raspberry Pi dashboard for a household in Prague. A single FastAPI
 | 08:00 to 22:00 | Calendar, photos, NHL, departures and weather |
 | 22:00 to 05:30 | Dim clock and date |
 
-The top bar combines time, date, Slovak name day, room temperatures and balcony readings. The [hands-free display](http://127.0.0.1:8000/?kiosk=1) keeps the compact month on screen. Busy dates and long task lists advance automatically. No input is required.
+The top bar combines time, date, Slovak name day, room temperatures and balcony readings with total CPU usage, Pi temperature, RAM usage and disk usage. The [hands-free display](http://127.0.0.1:8000/?kiosk=1) keeps the compact month on screen. Busy dates and long task lists advance automatically. No input is required.
 
 The [interactive dashboard](http://127.0.0.1:8000/?kiosk=0) retains **Week**, **Month**, **Wide**, expanded calendar, date details and diagnostics. Changing the browser layout leaves the wall display alone.
 

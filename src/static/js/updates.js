@@ -41,6 +41,15 @@ export function renderSensors(data) {
     }
 }
 
+export function renderMetrics(data) {
+    const metrics = data.connected ? data.metrics : null;
+    const reading = (value, unit) => (Number.isFinite(value) ? value + unit : '—');
+    text($('cpu'), reading(metrics?.cpu, '%'));
+    text($('cpu-temp'), reading(metrics?.cpu_temp, '°C'));
+    text($('ram'), reading(metrics?.ram_pct, '%'));
+    text($('disk'), reading(metrics?.disk_pct, '%'));
+}
+
 export function renderHealth(data) {
     const issues = [];
     if (!data.connected) issues.push('Reconnecting');

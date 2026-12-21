@@ -5,7 +5,7 @@ import json
 import sqlite3
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -16,7 +16,7 @@ from PIL import Image
 from starlette.websockets import WebSocketDisconnect
 
 import main
-from src import database, mqtt_handler, sensor_cache
+from src import database, mqtt_handler, sensor_cache, system_info
 from src.calendar_service import GoogleCalendarService
 from src.config import config, validate
 from src.core.schedule import PRAGUE, interval, mode, next_boundary
@@ -52,7 +52,7 @@ class Storage(unittest.TestCase):
         database.init_db()
         database.init_db()
         database.save_readings(
-            [SensorReading("room", "temperature", 0, datetime.now(timezone.utc).isoformat())]
+            [SensorReading("room", "temperature", 0, datetime.now(UTC).isoformat())]
         )
         self.assertEqual(database.cleanup_old_readings(30), 2001)
         self.assertEqual(database.cleanup_old_readings(30), 0)
@@ -148,14 +148,54 @@ class Streams(unittest.IsolatedAsyncioTestCase):
         fast = Outbox()
         mgr.clients = {1: slow, 2: fast}
         for n in range(10):
-            mgr.publish("sensors", [dict(sensor="room", prop="temperature", temp=n)])
-            mgr.publish("weather", dict(temp=n))
-            for _ in range(2):
+            mgr.publish("sensors", [{"sensor": "room", "prop": "temperature", "temp": n}])
+            mgr.publish("weather", {"temp": n})
+            mgr.publish("metrics", {"cpu": n})
+            for _ in range(3):
                 await fast.next()
-        mgr.publish("sensors", [dict(sensor="room", prop="humidity", temp=45)])
-        self.assertEqual(len(slow.pending), 2)
+        mgr.publish("sensors", [{"sensor": "room", "prop": "humidity", "temp": 45}])
+        self.assertEqual(len(slow.pending), 3)
         self.assertEqual([x["temp"] for x in json.loads(await slow.next())["data"]], [9, 45])
         self.assertEqual(json.loads(await slow.next())["data"]["temp"], 9)
+        self.assertEqual(json.loads(await slow.next()), {"type": "metrics", "data": {"cpu": 9}})
+
+    async def test_header_reuses_samples_and_only_publishes_visible_changes(self):
+        state = State()
+        psutil_error = system_info.psutil.Error
+        with (
+            patch.object(system_info, "state", state),
+            patch.object(system_info, "psutil") as ps,
+            patch.object(system_info, "logger") as log,
+            patch.object(system_info, "health", return_value={"mqtt": True}),
+            patch.object(system_info, "wait", side_effect=[None] * 4 + [asyncio.CancelledError]),
+            patch("src.core.state.manager.publish") as send,
+        ):
+            ps.Error = psutil_error
+            ps.cpu_percent.side_effect = [0, 0, 24.8, 25.1, OSError(), 25.2]
+            ps.cpu_count.return_value = 4
+            ps.Process.return_value.cpu_percent.return_value = 2
+            ps.net_io_counters.return_value = SimpleNamespace(bytes_recv=0, bytes_sent=0)
+            ps.virtual_memory.return_value = SimpleNamespace(
+                total=8000, available=6000, percent=25.2
+            )
+            ps.disk_usage.return_value = SimpleNamespace(total=64000, used=10000, percent=15.6)
+            ps.sensors_temperatures.return_value = {"cpu-thermal": [SimpleNamespace(current=52.2)]}
+            with self.assertRaises(asyncio.CancelledError):
+                await system_info.monitor_system()
+            ps.disk_usage.assert_called_once_with("/")
+            ps.process_iter.assert_not_called()
+            log.exception.assert_called_once_with("System monitor failed")
+        expected = {"cpu": 25, "cpu_temp": 52, "ram_pct": 25, "disk_pct": 16}
+        updates = [args[1] for args, _ in send.call_args_list if args[0] == "metrics"]
+        self.assertEqual(updates, [{**expected, "cpu": None}, expected, {}, expected])
+        self.assertEqual(state.snapshot()["metrics"], expected)
+        self.assertEqual([sample["cpu"] for sample in state.history], [0, 24.8, 25.1, 25.2])
+
+    def test_missing_pi_temperature(self):
+        with patch.object(system_info.psutil, "sensors_temperatures", create=True) as sensors:
+            for value in (None, float("nan")):
+                sensors.return_value = {"cpu_thermal": [SimpleNamespace(current=value)]}
+                self.assertIsNone(system_info.temperature())
 
     async def test_photos_retry_and_prune_independently(self):
         with tempfile.TemporaryDirectory() as root:

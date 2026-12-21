@@ -24,4 +24,6 @@ The expand button opens all six calendar weeks within the dashboard. Escape clos
 - `nhl.js` caches rendered pages per data set and size. Day mode cycles through scores, standings, leaders and upcoming games, with a bracket during playoffs. The default interval is 25 seconds. The local shield remains available when the NHL asset service is offline.
 - When the display is hidden, the photo and hockey timers stop. Night mode keeps only the clock and date on screen. Reduced-motion preferences disable transitions.
 
-`diagnostics.js` requests process and device details when visible, every 15 seconds. The kiosk itself receives only health transitions and feed metadata alongside its normal data. Run the [offline Chromium checks](../README.md#tests) when changing layout or timing.
+The header displays total CPU usage, Pi temperature, RAM usage and disk usage. The existing system monitor samples every 15 seconds by default during the day and caches disk usage for five minutes. It sends changed whole numbers over the shared WebSocket. A dash means the reading is unavailable, including CPU during the first sampling interval and all four readings while reconnecting.
+
+`diagnostics.js` requests process and device details every 15 seconds while the diagnostics page is visible. The dashboard never polls that endpoint. Run the [offline Chromium checks](../README.md#tests) when changing layout or timing.
