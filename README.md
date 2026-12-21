@@ -26,13 +26,14 @@ python main.py
 
 Open [the dashboard](http://127.0.0.1:8000/) or [diagnostics](http://127.0.0.1:8000/diagnostics) on the same machine. The app can start without the MQTT broker. Private integrations need their own credentials in `.env`. See the [settings template](.env.example).
 
-[Upgrading an existing Pi](doc/deployment.md#upgrade-an-existing-pi) covers local credentials and older sensor files. Keep passwords in the Pi’s ignored `.env` file. Dashboard JavaScript is visible to the browser.
+[Upgrading an existing Pi](doc/deployment.md#upgrade-an-existing-pi) covers local credentials and older sensor files. Keep passwords in the Pi’s ignored `.env` file. Dashboard JavaScript is visible to the browser. Install the [routine updater](doc/deployment.md#routine-pi-updates) to update with `~/update-homehub.sh`.
 
 ## Tests
 
 ```sh
 python -m unittest discover -s tests -v
 node --test tests/calendar.mjs
+bash tests/update-homehub.sh
 ```
 
 The browser checks use the Playwright package and Chromium. Install these in a temporary directory on a development computer. The tests supply simulated HTTP and WebSocket responses and use no real calendar, photo library or MQTT service.
