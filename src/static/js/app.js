@@ -3,7 +3,7 @@ import { initIcons } from './icons.js';
 import { updateClock } from './clock.js';
 import { isKiosk, modeAt, readConfig, schedule } from './kiosk.js';
 import { connect } from './websocket.js';
-import { storeMessage, renderSensors, renderHealth, feedLabel } from './updates.js';
+import { storeMessage, renderSensors, renderHealth, renderMetrics, feedLabel } from './updates.js';
 import { renderWeather, moveMarker } from './weather.js';
 import { renderTransport } from './transport.js';
 import { bindCalendar, calendar, closeCalendar } from './calendar.js';
@@ -66,6 +66,7 @@ function render(topic, now = new Date()) {
     if (mode === 'night' || document.hidden) return;
     const needs = (key) => topic === 'initial' || topic === key;
     if (needs('health') || needs('feeds')) renderHealth(data);
+    if (needs('metrics')) renderMetrics(data);
     if (needs('feeds')) labels();
     if (needs('nameday')) text($('nameday'), data.nameday ? 'Name day · ' + data.nameday : '');
     if (needs('sensors') || needs('sensor_status') || needs('health')) renderSensors(data);
@@ -145,6 +146,7 @@ connect(
         connected = ok;
         data.connected = ok;
         if (!ok) {
+            render('metrics');
             render('health');
             render('feeds');
         }

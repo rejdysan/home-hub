@@ -35,6 +35,7 @@ body {
     height: 100dvh;
     padding: 0 1.1vw var(--gap);
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 8.5vh minmax(0, 1fr);
 }
 h1,
@@ -101,6 +102,29 @@ button:hover {
 .date {
     border-left: 1px solid var(--border-strong);
     padding-left: 1.25rem;
+}
+.metrics {
+    display: grid;
+    /* Reserve the full width so changing digits never move the rooms or clock. */
+    grid-template-columns: repeat(4, 4.5rem);
+    flex: none;
+    margin: 0;
+    padding-right: 0.75rem;
+    border-right: 1px solid var(--border-strong);
+    text-align: center;
+    line-height: 1.16;
+    white-space: nowrap;
+}
+.metrics dt {
+    color: var(--text-dim);
+    font-size: 0.86rem;
+    font-weight: 550;
+}
+.metrics dd {
+    margin: 0.12rem 0 0;
+    font-size: 1.39rem;
+    font-weight: 650;
+    letter-spacing: -0.025em;
 }
 .health {
     flex: none;
@@ -195,7 +219,7 @@ section {
 .rooms {
     margin: auto;
     justify-content: center;
-    gap: 1.6vw;
+    gap: 1vw;
     color: var(--text-dim);
 }
 .rooms > div {
@@ -204,7 +228,7 @@ section {
 }
 .rooms > div + div {
     border-left: 1px solid var(--border-strong);
-    padding-left: 1.6vw;
+    padding-left: 1vw;
 }
 .rooms strong {
     color: var(--text);
@@ -243,19 +267,50 @@ section {
 }
 .health.warning #health {
     max-width: 9rem;
+    line-height: 1.15;
 }
-@media (min-width: 1051px) and (max-width: 1450px) {
+@media (min-width: 1051px) and (max-width: 1550px) {
     .mast {
         gap: 0.8rem;
     }
-    .rooms {
-        gap: 1vw;
+    .date {
+        padding-left: 0.8rem;
     }
-    .rooms > div + div {
-        padding-left: 1vw;
+    .rooms > div {
+        gap: 0.4rem;
     }
+}
+@media (min-width: 1051px) and (max-width: 1450px) {
     .health:not(.warning) #health {
         display: none;
+    }
+}
+@media (min-width: 1051px) and (max-width: 1340px) {
+    .rooms .icon {
+        display: none;
+    }
+    .rooms > div {
+        display: grid;
+        justify-items: center;
+        line-height: 1.1;
+        gap: 0;
+    }
+    #outdoor {
+        grid-area: 1 / 2 / 3;
+        margin-left: 1vw;
+    }
+    .rooms .offline small {
+        position: static;
+    }
+}
+@media (min-width: 1051px) and (max-width: 1150px) {
+    .date h1 {
+        font-size: 1.05rem;
+    }
+    #outdoor {
+        max-width: 5rem;
+        white-space: normal;
+        text-align: center;
     }
 }
 [data-mode='night'] {
@@ -265,7 +320,7 @@ section {
     grid-template-rows: 1fr;
     color: #64738a;
 }
-[data-mode='night'] :is(main, .rooms, .health, #nameday) {
+[data-mode='night'] :is(main, .rooms, .metrics, .health, #nameday) {
     display: none;
 }
 [data-mode='night'] .mast {
@@ -359,6 +414,13 @@ section {
     }
     .date {
         padding-left: 0.6rem;
+    }
+    .metrics {
+        order: 4;
+        flex-basis: 100%;
+        grid-template-columns: repeat(4, 1fr);
+        border: 0;
+        padding: 0;
     }
     #health,
     .health .dot,

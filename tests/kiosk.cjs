@@ -36,6 +36,7 @@ function fixture(now) {
     return {
         type: 'initial',
         health: { mqtt: true, database: true, network: true },
+        metrics: { cpu: 25, cpu_temp: 52, ram_pct: 25, disk_pct: 16 },
         nameday: 'Bohdan',
         sensors: [
             ['bedroom', 21.4],
@@ -138,6 +139,7 @@ function fixture(now) {
             const page = await browser.newPage({ viewport: { width, height }, timezoneId: 'Europe/Prague' });
             const errors = [],
                 photos = [];
+            let diagnosticsRequests = 0;
             page.on('pageerror', (err) => errors.push(err.message));
             const now = Date.parse('2026-12-21T07:00:00+01:00');
             await page.clock.install({ time: new Date(now - 1000) });
@@ -159,6 +161,7 @@ function fixture(now) {
                 if (file === '/diagnostics')
                     return route.fulfill({ path: path.join(root, 'diagnostics.html') });
                 if (file === '/api/diagnostics') {
+                    diagnosticsRequests++;
                     const initial = fixture(now);
                     return route.fulfill({
                         json: {
@@ -235,6 +238,13 @@ function fixture(now) {
                     await page.waitForSelector('.bus:not([hidden])', { timeout: 3000 });
                 }
                 assert.equal(await page.locator('iframe').count(), 0);
+                assert.equal(await page.locator('.metrics').isVisible(), mode !== 'night');
+                assert.deepEqual(await page.locator('.metrics dd').allTextContents(), [
+                    '25%',
+                    '52°C',
+                    '25%',
+                    '16%',
+                ]);
                 assert.equal(await page.locator('#balcony strong').textContent(), '0.0°');
                 if (mode === 'morning') {
                     assert.equal(photos.length, 0);
@@ -479,7 +489,7 @@ function fixture(now) {
                     const cut = await page.evaluate(() =>
                         [
                             ...document.querySelectorAll(
-                                'main,section,.mast,.rooms,.heading,.month,.day,.upcoming-event,.task-scroll,.stops,.bus,.nhl-view',
+                                'main,section,.mast,#clock-date,.rooms,.metrics dd,.heading,.month,.day,.upcoming-event,.task-scroll,.stops,.bus,.nhl-view',
                             ),
                         ]
                             .filter(
@@ -501,7 +511,18 @@ function fixture(now) {
                             animations: 'disabled',
                         });
                 };
+                const readings = page.locator('.metrics dd');
+                assert.equal(await page.locator('.metrics').isVisible(), true);
+                assert.deepEqual(await readings.allTextContents(), ['25%', '52°C', '25%', '16%']);
                 await capture('morning');
+                const roomPosition = await page.locator('.rooms').boundingBox();
+                const metrics = (data) => socket.send(JSON.stringify({ type: 'metrics', data }));
+                metrics({ cpu: 0, cpu_temp: null, ram_pct: 100, disk_pct: 0 });
+                await page.waitForSelector('#ram:text-is("100%")', { timeout: 2000 });
+                assert.deepEqual(await readings.allTextContents(), ['0%', '—', '100%', '0%']);
+                assert.deepEqual(await page.locator('.rooms').boundingBox(), roomPosition);
+                metrics(fixture(now).metrics);
+                await page.waitForSelector('#cpu-temp:text-is("52°C")', { timeout: 2000 });
                 const tasks = [
                     'Fresh sourdough from the bakery by the tram stop',
                     'Milk',
@@ -566,9 +587,12 @@ function fixture(now) {
                 await page.clock.setSystemTime(new Date(now + 16 * 3600000));
                 await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
                 const frozen = await page.locator('#calendar-body').innerHTML();
+                metrics({ cpu: 99, cpu_temp: 60, ram_pct: 44, disk_pct: 17 });
                 await page.clock.fastForward(30000);
                 assert.equal(await page.locator('#calendar-body').innerHTML(), frozen);
                 assert.equal(await page.locator('main').isVisible(), false);
+                assert.equal(await page.locator('.metrics').isVisible(), false);
+                assert.equal(await page.locator('#cpu').textContent(), '25%');
                 // A six-week month still needs room for two timed entries and the larger detail row.
                 const marchTime = Date.parse('2026-03-01T07:00:00+01:00');
                 await page.clock.setSystemTime(new Date(marchTime));
@@ -585,8 +609,15 @@ function fixture(now) {
                 await page.waitForSelector('.day.today b', { timeout: 2000 });
                 assert.equal(await page.locator('.day').count(), 42);
                 await capture('six-weeks');
+                await socket.close();
+                await page.waitForSelector('#health:text-is("Reconnecting")', { timeout: 2000 });
+                assert.deepEqual(await readings.allTextContents(), ['—', '—', '—', '—']);
+                await page.clock.fastForward(1500);
+                await page.waitForSelector('#health:text-is("Home online")', { timeout: 2000 });
+                assert.deepEqual(await readings.allTextContents(), ['25%', '52°C', '25%', '16%']);
                 console.log(width, 'hands-free calendar, task pagination and night pause OK');
             }
+            assert.equal(diagnosticsRequests, 0);
             if (width === 1920) {
                 await page.clock.setSystemTime(new Date(now + 10800000));
                 await page.goto(base + '/diagnostics');

@@ -15,7 +15,7 @@ The default base URL is `http://127.0.0.1:8000`. All routes, including photo fil
 
 ## WebSocket
 
-The first JSON object has `type` equal to `initial`. It contains `sensors` as an array, `sensor_status` keyed by name, `feeds` keyed by source and the available `health`, `weather`, `transport`, `todoist`, `nameday`, `calendar` and `nhl` snapshots. A source may be absent until its first success.
+The first JSON object has `type` equal to `initial`. It contains `sensors` as an array, `sensor_status` keyed by name, `feeds` keyed by source and the available `health`, `metrics`, `weather`, `transport`, `todoist`, `nameday`, `calendar` and `nhl` snapshots. A source may be absent until its first success.
 
 Later messages use `type` and `data`. Replace the matching snapshot for all topics except `sensors`. Merge reading deltas by `(sensor, prop)`. An idle connection gets a `heartbeat` after 30 seconds. The server allows ten simultaneous clients and limits individual sends to five seconds.
 
@@ -24,6 +24,12 @@ Later messages use `type` and `data`. Replace the matching snapshot for all topi
 ```
 
 Sensor availability updates on online/offline transitions. Diagnostics supply current ages. Source metadata includes `status`, last successful Unix time, elapsed milliseconds and the active interval when applicable. Status values include `ready`, `partial`, `paused`, `disabled` and `error`.
+
+The `metrics` topic reports whole percentages for total CPU, RAM and root filesystem usage and whole degrees Celsius for CPU temperature. A missing or null value means unavailable. The server sends a new snapshot only when a displayed reading changes.
+
+```json
+{"type":"metrics","data":{"cpu":25,"cpu_temp":52,"ram_pct":25,"disk_pct":16}}
+```
 
 Departure groups are `malesicka` and `olgy`. Each row includes the line, direction, delay and an absolute Unix departure time when known. Calendar events carry ISO instants or local date strings for all-day entries. A calendar end is exclusive.
 

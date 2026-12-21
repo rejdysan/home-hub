@@ -8,7 +8,8 @@ HTTP feeds -> async pollers --------------------> shared state
 Google services -> worker threads -------------------|
                                                      +--> per-display queues -> WebSocket
 Photo folders -> paced import -> JPEG cache -------------------------------> HTTP
-Host counters -> bounded sample history ------------------------------> diagnostics
+Host counters -> rounded readings -> shared state
+              -> bounded sample history ------------------------------> diagnostics
 ```
 
 ## Process lifetime
