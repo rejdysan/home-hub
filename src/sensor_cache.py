@@ -5,25 +5,28 @@ This module maintains a cache of current sensor readings in memory,
 avoiding repeated database queries on every MQTT message.
 Critical for Raspberry Pi performance to reduce SD card I/O.
 """
-from datetime import datetime
-from typing import Dict, Tuple, List
 
-from src.models import SensorReading
+from datetime import datetime, timezone
+from typing import Dict, List, Tuple
+
 from src.logger import logger
+from src.models import SensorReading
 
 # Key: (sensor_name, property), Value: SensorReading
 _cache: Dict[Tuple[str, str], SensorReading] = {}
 
 
-def update(name: str, prop: str, val: float) -> None:
+def get(name, prop):
+    return _cache.get((name, prop))
+
+
+def update(name: str, prop: str, val: float) -> SensorReading:
     """Update the cache with a new sensor reading."""
     key = (name, prop)
     _cache[key] = SensorReading(
-        sensor=name,
-        prop=prop,
-        temp=val,
-        ts=datetime.now().isoformat()
+        sensor=name, prop=prop, temp=val, ts=datetime.now(timezone.utc).isoformat()
     )
+    return _cache[key]
 
 
 def get_all() -> List[SensorReading]:

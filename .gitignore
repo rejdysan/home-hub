@@ -210,3 +210,11 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# Local household data and Google API credential files
+/sensors.db
+*.db-wal
+*.db-shm
+*.db-journal
+/google_service_account*.json
+/.secrets/

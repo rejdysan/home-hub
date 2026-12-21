@@ -1,5 +1,5 @@
 [Unit]
-Description=HomeHub Kiosk Backend
+Description=Home Hub dashboard
 After=network.target mosquitto.service
 Wants=mosquitto.service
 
@@ -7,16 +7,15 @@ Wants=mosquitto.service
 Type=simple
 User=pi
 WorkingDirectory=/home/pi/home-hub
+EnvironmentFile=-/home/pi/home-hub/.env
+Environment=PYTHONUNBUFFERED=1
 ExecStart=/home/pi/home-hub/venv/bin/python main.py
-# Fallback: If you prefer system Python, use: ExecStart=/usr/bin/python3 main.py
-Restart=always
+Restart=on-failure
 RestartSec=10
-# Environment file (optional, if not using .env in WorkingDirectory)
-EnvironmentFile=/home/pi/home-hub/.env
-# Standard output for logs (view with journalctl -u homehub.service)
-StandardOutput=journal
-StandardError=journal
-# Limit journal size to prevent SD card wear
+TimeoutStopSec=45
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
 SyslogIdentifier=homehub
 
 [Install]

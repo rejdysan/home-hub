@@ -1,118 +1,55 @@
-/**
- * Kiosk mode module
- * Handles display mode switching based on time of day
- */
+import { clock, defaults } from './constants.js';
 
-// Kiosk mode configuration (will be set from API)
-window.kioskConfig = {
-    morning_mode_start: DefaultConfig.MORNING_MODE_START,
-    day_mode_start: DefaultConfig.DAY_MODE_START,
-    night_mode_start: DefaultConfig.NIGHT_MODE_START
-};
+// The launcher requests the passive display explicitly. Also support older
+// fullscreen launchers and let a regular browser opt out with ?kiosk=0.
+const kioskFlag = new URLSearchParams(globalThis.location?.search).get('kiosk');
+export const isKiosk =
+    kioskFlag === null
+        ? Boolean(globalThis.matchMedia?.('(display-mode: fullscreen)').matches)
+        : kioskFlag === '1';
 
-// Current active mode
-let currentMode = null;
-
-/**
- * Parse time string to minutes since midnight
- * @param {string} timeStr - Time string in HH:MM format
- * @returns {number} Minutes since midnight
- */
-function parseTime(timeStr) {
-    const [hours, minutes] = timeStr.split(':').map(Number);
-    return hours * 60 + minutes;
+// Use discrete page changes only where something would otherwise be hidden.
+export function rotatePages(pagers) {
+    const active = pagers.filter((pager) => pager.count > 1);
+    for (const pager of pagers) pager.show(0);
+    if (!active.length) return;
+    let page = 0;
+    return setInterval(() => {
+        page++;
+        for (const pager of active) pager.show(page % pager.count);
+    }, 15000);
 }
 
-/**
- * Get current kiosk mode based on time
- * @returns {string} Current mode: 'morning', 'day', or 'night'
- */
-function getCurrentMode() {
-    const now = new Date();
-    const currentTime = now.getHours() * 60 + now.getMinutes();
-
-    const morningStart = parseTime(window.kioskConfig.morning_mode_start);
-    const dayStart = parseTime(window.kioskConfig.day_mode_start);
-    const nightStart = parseTime(window.kioskConfig.night_mode_start);
-
-    if (currentTime >= nightStart || currentTime < morningStart) {
-        return KioskMode.NIGHT;
-    } else if (currentTime >= dayStart) {
-        return KioskMode.DAY;
-    } else {
-        return KioskMode.MORNING;
-    }
+export function modeAt(time, cfg = defaults) {
+    if (time < cfg.morning_mode_start || time >= cfg.night_mode_start) return 'night';
+    return time < cfg.day_mode_start ? 'morning' : 'day';
 }
 
-/**
- * Apply kiosk mode based on current time
- * Adjusts visibility of UI elements based on mode:
- *   - morning: traffic maps | calendar | todoist
- *   - day:     calendar | photos | NHL tile
- *   - night:   clock only
- */
-function applyKioskMode() {
-    const mode = getCurrentMode();
-
-    // Only update if mode changed
-    if (mode === currentMode) return;
-    currentMode = mode;
-
-    const body = document.body;
-    const topContainer = document.querySelector(Selector.TOP_CONTAINER);
-    const bottomContainer = document.querySelector(Selector.BOTTOM_CONTAINER);
-    const mapRects = document.querySelectorAll(Selector.MAP_RECTS);
-    const todoistRect = document.querySelector(Selector.TODOIST_RECT);
-    const nhlRect = document.querySelector(Selector.NHL_RECT);
-    const photosRect = document.querySelector(Selector.PHOTOS_RECT);
-    const clockRect = document.querySelector(Selector.CLOCK_RECT);
-    const otherBottomRects = document.querySelectorAll(Selector.OTHER_BOTTOM_RECTS);
-
-    // Reset ALL styles first
-    body.classList.remove(CssClass.NIGHT_MODE);
-    if (topContainer) {
-        topContainer.style.display = '';
-        topContainer.style.gridTemplateColumns = '';
+export function readConfig(candidate) {
+    const value = { ...defaults, ...candidate };
+    const starts = [value.morning_mode_start, value.day_mode_start, value.night_mode_start];
+    if (
+        !starts.every((t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t)) ||
+        !(starts[0] < starts[1] && starts[1] < starts[2])
+    )
+        return defaults;
+    for (const key of ['photos_tile_rotate_interval', 'nhl_tile_rotate_interval']) {
+        if (!Number.isFinite(value[key]) || value[key] < 5000) value[key] = defaults[key];
     }
-    if (bottomContainer) {
-        bottomContainer.style.display = '';
-    }
-    mapRects.forEach(el => el.style.display = '');
-    if (todoistRect) todoistRect.style.display = '';
-    // NHL tile is day-only; .nhl-rect is display:none by default
-    if (nhlRect) nhlRect.style.display = 'none';
-    // Photo tile is day-only too; .photos-rect is display:none by default
-    if (photosRect) photosRect.style.display = 'none';
-    otherBottomRects.forEach(el => el.style.display = '');
-    if (clockRect) clockRect.classList.remove(CssClass.NIGHT_MODE_CLOCK);
-
-    if (mode === KioskMode.MORNING) {
-        // Maps + calendar + todoist fill the 4-column row (CSS default)
-        console.log('🌅 Morning mode: Full dashboard');
-    } else if (mode === KioskMode.DAY) {
-        // Calendar + photos + NHL tile share the row
-        console.log('☀️ Day mode: Calendar + Photos + NHL');
-        mapRects.forEach(el => el.style.display = 'none');
-        if (todoistRect) todoistRect.style.display = 'none';
-        // explicit values — '' would fall back to the display:none defaults of these tiles
-        if (photosRect) photosRect.style.display = 'block';
-        if (nhlRect) nhlRect.style.display = 'block';
-        if (topContainer) topContainer.style.gridTemplateColumns = '1fr 1fr 1fr';
-        // Render the current NHL view and a fresh photo right away instead of waiting for the next rotation
-        if (window.NhlTile) window.NhlTile.onShow();
-        if (window.PhotoTile) window.PhotoTile.onShow();
-    } else if (mode === KioskMode.NIGHT) {
-        // Show only clock on black background
-        console.log('🌙 Night mode: Clock only');
-        body.classList.add(CssClass.NIGHT_MODE);
-        if (topContainer) topContainer.style.display = 'none';
-        // Hide all bottom container children except clock
-        otherBottomRects.forEach(el => el.style.display = 'none');
-        if (clockRect) clockRect.classList.add(CssClass.NIGHT_MODE_CLOCK);
-    }
+    return value;
 }
 
-// Export for use in other modules
-window.getCurrentMode = getCurrentMode;
-window.applyKioskMode = applyKioskMode;
-
+export function schedule(callback) {
+    let timer;
+    function tick() {
+        clearTimeout(timer);
+        if (document.hidden) return;
+        const now = new Date();
+        callback(now, clock.format(now));
+        timer = setTimeout(tick, 60015 - (Date.now() % 60000));
+    }
+    document.addEventListener('visibilitychange', tick);
+    window.addEventListener('pageshow', tick);
+    tick();
+    return tick;
+}

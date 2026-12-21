@@ -1,315 +1,145 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Home Hub Dashboard</title>
-
-    <!-- External Libraries (pinned version for deterministic kiosk boots) -->
-    <script src="https://unpkg.com/lucide@0.525.0"></script>
-
-    <!-- Typography -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-
-    <!-- Stylesheets -->
-    <link rel="stylesheet" href="/static/css/style.css">
-
-    <!-- Hide cursor in kiosk mode -->
-    <style>
-        * {
-            cursor: none !important;
-        }
-    </style>
-</head>
-<body>
-
-<div class="main-wrapper">
-
-    <!-- Top Container: 4 items -->
-    <div class="top-container">
-        <div class="rect">
-            <div class="map-tag">
-                <span class="tag-main">Thomayerka Directly</span>
-                <span class="tag-sub" id="update-map1">Updating...</span>
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="theme-color" content="#090e18" />
+        <title>Home Hub</title>
+        <link rel="icon" href="/static/home.svg" />
+        <link rel="stylesheet" href="/static/css/style.css" />
+        <link rel="stylesheet" href="/static/css/photos.css" />
+        <link rel="stylesheet" href="/static/css/nhl.css" />
+        <script type="module" src="/static/js/app.js"></script>
+    </head>
+    <body data-mode="night">
+        <header class="mast">
+            <time id="clock-time">--:--</time>
+            <div class="date">
+                <h1 id="clock-date"></h1>
+                <span id="nameday"></span>
             </div>
-            <iframe id="map-frame-1"
-                    src="https://www.google.com/maps/embed/v1/directions?key=AIzaSyBFw0Qbyq9zTFTd-tUY6dZWTgaQzuU17R8&origin=50.0878433,14.478581&destination=50.0240701,14.4603428&mode=driving"></iframe>
-        </div>
-
-        <div class="rect">
-            <div class="map-tag">
-                <span class="tag-main">Brumlovka & Thomayerka</span>
-                <span class="tag-sub" id="update-map2">Updating...</span>
-            </div>
-            <iframe id="map-frame-2"
-                    src="https://www.google.com/maps/embed/v1/directions?key=AIzaSyBFw0Qbyq9zTFTd-tUY6dZWTgaQzuU17R8&origin=50.0878433,14.478581&destination=50.0240701,14.4603428&waypoints=50.0466578,14.4567786&mode=driving"></iframe>
-        </div>
-
-        <div class="rect calendar-rect">
-            <div class="calendar-scroll-container">
-                <div id="calendar-container" class="calendar-container">
-                    <div class="calendar-loading">Loading calendar...</div>
+            <div class="rooms">
+                <div id="bedroom"><span data-icon="bed"></span>Bedroom <strong>—</strong><small></small></div>
+                <div id="livingroom">
+                    <span data-icon="sofa"></span>Living room <strong>—</strong><small></small>
+                </div>
+                <div id="balcony">
+                    <span data-icon="leaf"></span>Balcony <strong>—</strong><span id="outdoor"></span
+                    ><small></small>
                 </div>
             </div>
-        </div>
-        <!-- Todoist Lists -->
-        <div class="rect todoist-rect">
-            <div class="todoist-header-wrapper">
-                <h2 class="todoist-main-header">
-                    <i data-lucide="list-checks" size="16"></i> TODOIST
-                </h2>
-                <span class="todoist-update-time" id="update-todoist">Updated: --:--:--</span>
-            </div>
-            <div class="todoist-container">
-                <div class="todo-section">
-                    <div class="todo-section-header">
-                        <h3 class="todo-header" id="todo-header-1">Loading...</h3>
-                        <span class="todo-count" id="todo-count-1">0</span>
+            <a class="health" aria-label="System diagnostics" href="/diagnostics"
+                ><i class="dot"></i><span id="health">Connecting</span><span data-icon="activity"></span
+            ></a>
+        </header>
+        <main>
+            <section id="photos-rect" aria-label="Family photos">
+                <div id="photo-stage" class="photo-stage">
+                    <div class="photo-layer">
+                        <img class="photo-backdrop" alt="" /><img class="photo-img" alt="" />
+                        <div class="photo-caption"></div>
                     </div>
-                    <div class="todo-list" id="todo-list-1">
-                        <div class="todo-loading">Loading tasks...</div>
+                    <div class="photo-layer">
+                        <img class="photo-backdrop" alt="" /><img class="photo-img" alt="" />
+                        <div class="photo-caption"></div>
                     </div>
                 </div>
-                <div class="todo-section">
-                    <div class="todo-section-header">
-                        <h3 class="todo-header" id="todo-header-2">Loading...</h3>
-                        <span class="todo-count" id="todo-count-2">0</span>
+                <div id="photo-status" class="photo-status">
+                    <span class="photo-status-title">Loading photos…</span
+                    ><span class="photo-status-sub"></span>
+                </div>
+            </section>
+            <section id="calendar" class="panel">
+                <div class="heading">
+                    <span data-icon="calendar"></span>
+                    <h2 id="agenda-title">Calendar</h2>
+                    <small data-feed="calendar"></small>
+                    <div class="calendar-controls" role="group" aria-label="Calendar layout">
+                        <button data-layout="week">Week</button><button data-layout="month">Month</button
+                        ><button data-layout="wide">Wide</button>
                     </div>
-                    <div class="todo-list" id="todo-list-2">
-                        <div class="todo-loading">Loading tasks...</div>
+                    <button id="switch-view" title="Expand month" aria-label="Expand month">
+                        <svg
+                            width="16"
+                            height="16"
+                            viewBox="0 0 16 16"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.5"
+                        >
+                            <path d="M1 6V1H6M10 1h5v5M1 10v5h5M10 15h5v-5" />
+                        </svg>
+                    </button>
+                </div>
+                <div id="calendar-body"></div>
+                <dialog id="day-events" aria-labelledby="selected-date">
+                    <div class="heading">
+                        <h2 id="selected-date"></h2>
+                        <button id="close-day">Close</button>
                     </div>
+                    <div id="selected-events"></div>
+                </dialog>
+            </section>
+            <section id="tasks" class="panel">
+                <div class="heading">
+                    <span data-icon="check"></span>
+                    <h2>Tasks</h2>
+                    <small data-feed="todoist"></small>
                 </div>
-            </div>
-        </div>
-
-        <!-- Photo tile (day mode, between calendar and NHL): random photos, crossfading -->
-        <div class="rect photos-rect" id="photos-rect">
-            <div class="photo-stage" id="photo-stage">
-                <div class="photo-layer">
-                    <img class="photo-backdrop" alt="">
-                    <img class="photo-img" alt="">
-                    <div class="photo-caption"></div>
+                <div id="task-lists"></div>
+            </section>
+            <section id="weather" class="panel">
+                <div class="heading">
+                    <span data-icon="sun"></span>
+                    <h2>Weather</h2>
+                    <small data-feed="weather"></small>
                 </div>
-                <div class="photo-layer">
-                    <img class="photo-backdrop" alt="">
-                    <img class="photo-img" alt="">
-                    <div class="photo-caption"></div>
-                </div>
-            </div>
-            <div class="photo-status" id="photo-status">
-                <i data-lucide="images"></i>
-                <span class="photo-status-title">Loading photos…</span>
-                <span class="photo-status-sub"></span>
-            </div>
-        </div>
-
-        <!-- NHL tile (day mode): rotating scores / standings / playoff bracket / leaders -->
-        <div class="rect nhl-rect" id="nhl-rect">
-            <div class="nhl-panel">
-                <div class="nhl-header">
-                    <img class="nhl-brand" src="https://assets.nhle.com/logos/nhl/svg/NHL_dark.svg" alt="NHL">
-                    <div class="nhl-titles">
-                        <span class="nhl-title" id="nhl-title">NHL</span>
-                        <span class="nhl-sub" id="nhl-sub">Loading…</span>
-                    </div>
-                    <div class="nhl-dots" id="nhl-dots"></div>
-                </div>
-                <div class="nhl-body" id="nhl-body">
-                    <div class="nhl-empty">Loading NHL…</div>
-                </div>
-                <div class="nhl-progress"><i id="nhl-progress-bar"></i></div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Bottom Container: 3 items -->
-    <div class="bottom-container">
-        <div class="rect bottom-left">
-            <div class="combo-container">
-                <div class="clock-half">
-                    <div id="clock-time">00:00:00</div>
-                    <div id="clock-date">--</div>
-                    <div id="nameday-info">...</div>
-                </div>
-
-                <div class="system-half">
-                    <div class="health-row">
-                        <div id="health-mqtt" class="health-item">
-                            <span class="status-dot"></span> MQTT
-                        </div>
-                        <div id="health-db" class="health-item">
-                            <span class="status-dot"></span> DATABASE
-                        </div>
-                        <div id="health-wifi" class="health-item">
-                            <span class="status-dot"></span> WIFI
+                <div id="weather-body" hidden>
+                    <div class="conditions">
+                        <div id="condition"></div>
+                        <strong id="degrees"></strong>
+                        <div>
+                            <h3 id="description"></h3>
+                            <span id="feels"></span>
                         </div>
                     </div>
-                    <div class="sys-card">
-                        <div class="gauge" id="gauge-cpu">
-                            <span class="gauge-val cpu-text" id="cpu-pct">0%</span>
+                    <div id="details"></div>
+                    <div id="graph"></div>
+                    <div id="forecast"></div>
+                </div>
+                <div id="weather-empty" class="empty">Loading forecast…</div>
+            </section>
+            <section id="nhl-rect" aria-label="NHL">
+                <div class="nhl-panel">
+                    <div class="nhl-header">
+                        <img class="nhl-brand" src="/static/nhl.svg" alt="NHL" />
+                        <div class="nhl-titles">
+                            <span class="nhl-title" id="nhl-title">League updates</span
+                            ><span class="nhl-sub" id="nhl-sub"></span>
                         </div>
-                        <span class="sys-label">CPU</span>
-                        <div class="sys-sub" id="cpu-temp">--°C</div>
+                        <small data-feed="nhl"></small>
+                        <div class="nhl-dots" id="nhl-dots"></div>
                     </div>
-
-                    <div class="sys-card">
-                        <div class="gauge" id="gauge-ram">
-                            <span class="gauge-val ram-text" id="ram-pct">0%</span>
-                        </div>
-                        <span class="sys-label">RAM</span>
-                        <div class="sys-sub" id="ram-detail">-- / --</div>
+                    <div id="nhl-body" class="nhl-body"></div>
+                </div>
+            </section>
+            <section id="transport" class="panel">
+                <div class="heading">
+                    <span data-icon="bus"></span>
+                    <h2>Departures</h2>
+                    <small data-feed="transport"></small>
+                </div>
+                <div class="stops">
+                    <div>
+                        <h3>Malešická</h3>
+                        <div id="malesicka"></div>
                     </div>
-
-                    <div class="sys-card">
-                        <div class="gauge" id="gauge-disk">
-                            <span class="gauge-val disk-text" id="disk-pct">0%</span>
-                        </div>
-                        <span class="sys-label">Disk</span>
-                        <div class="sys-sub" id="disk-detail">-- / --</div>
-                    </div>
-
-                    <div class="sys-card">
-                        <div class="net-icon-wrapper"><i data-lucide="wifi" color="#60a5fa" size="26"></i></div>
-                        <span class="sys-label">Network</span>
-                        <div class="net-values-container">
-                            <div class="net-value-item">
-                                <span class="net-arrow">↓</span>
-                                <span class="net-number" id="net-down">0</span>
-                            </div>
-                            <div class="net-value-item">
-                                <span class="net-arrow">↑</span>
-                                <span class="net-number" id="net-up">0</span>
-                            </div>
-                        </div>
-                        <div class="sys-sub" id="net-detail">KB/s</div>
+                    <div>
+                        <h3>Olgy Havlové</h3>
+                        <div id="olgy"></div>
                     </div>
                 </div>
-            </div>
-        </div>
-
-        <div class="rect" id="weather-rect">
-            <div class="weather-panel">
-                <!-- Hero: condition + big temperature -->
-                <div class="w-hero">
-                    <div class="w-hero-main">
-                        <i id="main-icon" data-lucide="sun" style="width:54px; height:54px"></i>
-                        <span class="w-temp-main" id="today-temp">--°</span>
-                        <div class="w-hero-text">
-                            <div id="w-desc" class="w-desc">Loading...</div>
-                            <div class="w-feels-label">Feels like <span id="w-feels">--</span>°</div>
-                        </div>
-                    </div>
-                    <div id="w-updated" class="w-updated">Updated: --:--</div>
-                </div>
-
-                <!-- Stats strip: open columns with hairline dividers, no boxes -->
-                <div class="w-stats-strip">
-                    <div class="w-stat">
-                        <i data-lucide="wind"></i>
-                        <span class="w-stat-val"><span id="w-wind">--</span><small>km/h</small></span>
-                        <span class="w-stat-name">Wind</span>
-                    </div>
-                    <div class="w-stat">
-                        <i data-lucide="droplets"></i>
-                        <span class="w-stat-val"><span id="w-hum">--</span><small>%</small></span>
-                        <span class="w-stat-name">Humidity</span>
-                    </div>
-                    <div class="w-stat">
-                        <i data-lucide="gauge"></i>
-                        <span class="w-stat-val"><span id="w-pres">--</span><small>hPa</small></span>
-                        <span class="w-stat-name">Pressure</span>
-                    </div>
-                    <div class="w-stat">
-                        <i data-lucide="eye"></i>
-                        <span class="w-stat-val"><span id="w-vis">--</span><small>km</small></span>
-                        <span class="w-stat-name">Visibility</span>
-                    </div>
-                    <div class="w-stat">
-                        <i data-lucide="sun"></i>
-                        <span class="w-stat-val" id="w-uv">--</span>
-                        <span class="w-stat-name">UV index</span>
-                    </div>
-                    <div class="w-stat">
-                        <i data-lucide="cloud-sun"></i>
-                        <span class="w-stat-val"><span id="w-cloud">--</span><small>%</small></span>
-                        <span class="w-stat-name">Clouds</span>
-                    </div>
-                </div>
-
-                <div class="w-rule"></div>
-
-                <!-- 24h temperature graph: actual vs feels-like, with a "now" marker -->
-                <div class="w-graph" id="w-graph"></div>
-
-                <div class="w-rule"></div>
-
-                <!-- 7-day forecast: open columns with temperature range bars -->
-                <div class="w-forecast-grid" id="forecast-row"></div>
-
-                <div class="w-rule"></div>
-
-                <!-- Indoor sensors strip -->
-                <div class="w-home-strip">
-                    <div class="w-room">
-                        <span class="w-room-name"><span id="status-bedroom" class="status-dot status-offline"></span>Bedroom</span>
-                        <span class="w-room-val"><span id="home-bedroom">--</span><small>°C</small></span>
-                    </div>
-                    <div class="w-room">
-                        <span class="w-room-name"><span id="status-living" class="status-dot status-offline"></span>Mainroom</span>
-                        <span class="w-room-val"><span id="home-living">--</span><small>°C</small></span>
-                    </div>
-                    <div class="w-room w-room-wide">
-                        <span class="w-room-name"><span id="status-balcony" class="status-dot status-offline"></span>Balcony (outside)</span>
-                        <span class="w-room-vals">
-                            <span class="w-room-val"><span id="home-balcony-temp">--</span><small>°C</small></span>
-                            <span class="w-room-val"><span id="home-balcony-hum">--</span><small>%</small></span>
-                            <span class="w-room-val"><span id="home-balcony-press">--</span><small>hPa</small></span>
-                        </span>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="rect transport-panel">
-            <div class="transport-section">
-                <h3 class="transport-header">
-                    <i data-lucide="map-pin" size="14"></i> Malešická
-                </h3>
-                <div id="bus-list-malesicka" class="bus-list">
-                    <div class="bus-loading">Loading...</div>
-                </div>
-            </div>
-
-            <div class="transport-section">
-                <h3 class="transport-header">
-                    <i data-lucide="map-pin" size="14"></i> Olgy Havlové
-                </h3>
-                <div id="bus-list-olgy" class="bus-list">
-                    <div class="bus-loading">Loading...</div>
-                </div>
-            </div>
-        </div>
-
-    </div>
-
-</div>
-
-<!-- Application JavaScript Modules -->
-<script src="/static/js/constants.js"></script>
-<script src="/static/js/clock.js"></script>
-<script src="/static/js/iframe.js"></script>
-<script src="/static/js/weather.js"></script>
-<script src="/static/js/transport.js"></script>
-<script src="/static/js/todoist.js"></script>
-<script src="/static/js/nhl.js"></script>
-<script src="/static/js/photos.js"></script>
-<script src="/static/js/calendar.js"></script>
-<script src="/static/js/updates.js"></script>
-<script src="/static/js/websocket.js"></script>
-<script src="/static/js/kiosk.js"></script>
-<!-- Main Application Entry Point -->
-<script src="/static/js/app.js"></script>
-</body>
+            </section>
+        </main>
+    </body>
 </html>

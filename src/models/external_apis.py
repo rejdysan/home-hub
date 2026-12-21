@@ -1,15 +1,31 @@
 """Models for external API responses (Golemio, OpenMeteo, Nameday, Todoist)."""
+
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Dict, Any, Optional, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
-from .enums import WEATHER_DESCRIPTIONS, ApiUrl
+from .enums import WEATHER_DESCRIPTIONS
+from .internal import (
+    BusDeparture,
+    CalendarEvent,
+    CurrentWeather,
+    NhlBracket,
+    NhlBracketSeries,
+    NhlBracketTeam,
+    NhlLeader,
+    NhlLeaderBoard,
+    NhlScoreGame,
+    NhlScoreTeam,
+    NhlStanding,
+    TodoistTask,
+)
 
 
 @dataclass
 class GolemioTimestamp:
     """Timestamp data from Golemio API."""
+
     predicted: Optional[str] = None
     scheduled: Optional[str] = None
     minutes: Optional[str] = None  # Can be "<1", "7", etc.
@@ -17,37 +33,43 @@ class GolemioTimestamp:
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "GolemioTimestamp":
         return cls(
-            predicted=data.get("predicted"),
-            scheduled=data.get("scheduled"),
-            minutes=data.get("minutes")
+            predicted=data.get("predicted"), scheduled=data.get("scheduled"), minutes=data.get("minutes")
         )
 
-    def get_minutes_int(self) -> int:
+    def get_minutes_int(self) -> Optional[int]:
         """Convert minutes string to int, handling '<1' case."""
         if self.minutes is None:
-            return 0
+            return None
         if self.minutes == "<1":
             return 0
         try:
             return int(self.minutes)
-        except ValueError:
-            return 0
+        except (TypeError, ValueError):
+            return None
+
+    def instant(self):
+        for value in (self.predicted, self.scheduled):
+            if not value:
+                continue
+            try:
+                dt = datetime.fromisoformat(value)
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=ZoneInfo("Europe/Prague"))
+                return dt.astimezone(ZoneInfo("Europe/Prague"))
+            except (TypeError, ValueError):
+                continue
+        return None
 
     def format_time(self) -> str:
         """Extract HH:MM:SS from ISO timestamp."""
-        ts = self.predicted or self.scheduled
-        if ts:
-            try:
-                dt = datetime.fromisoformat(ts)
-                return dt.strftime("%H:%M:%S")
-            except ValueError:
-                pass
-        return "--:--:--"
+        dt = self.instant()
+        return dt.strftime("%H:%M:%S") if dt else "--:--:--"
 
 
 @dataclass
 class GolemioDelay:
     """Delay information from Golemio API."""
+
     is_available: bool = False
     minutes: int = 0
     seconds: int = 0
@@ -59,13 +81,14 @@ class GolemioDelay:
         return cls(
             is_available=data.get("is_available", False),
             minutes=data.get("minutes", 0),
-            seconds=data.get("seconds", 0)
+            seconds=data.get("seconds", 0),
         )
 
 
 @dataclass
 class GolemioRoute:
     """Route information from Golemio API."""
+
     short_name: str
     type: int = 3
     is_night: bool = False
@@ -79,27 +102,26 @@ class GolemioRoute:
             type=data.get("type", 3),
             is_night=data.get("is_night", False),
             is_regional=data.get("is_regional", False),
-            is_substitute_transport=data.get("is_substitute_transport", False)
+            is_substitute_transport=data.get("is_substitute_transport", False),
         )
 
 
 @dataclass
 class GolemioStop:
     """Stop information from Golemio API."""
+
     id: str
     platform_code: Optional[str] = None
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "GolemioStop":
-        return cls(
-            id=data.get("id", ""),
-            platform_code=data.get("platform_code")
-        )
+        return cls(id=data.get("id", ""), platform_code=data.get("platform_code"))
 
 
 @dataclass
 class GolemioTrip:
     """Trip information from Golemio API."""
+
     headsign: str
     id: str
     direction: Optional[str] = None
@@ -119,13 +141,14 @@ class GolemioTrip:
             is_canceled=data.get("is_canceled", False),
             is_wheelchair_accessible=data.get("is_wheelchair_accessible", False),
             is_air_conditioned=data.get("is_air_conditioned", False),
-            short_name=data.get("short_name")
+            short_name=data.get("short_name"),
         )
 
 
 @dataclass
 class GolemioDeparture:
     """A single departure from Golemio API."""
+
     arrival_timestamp: GolemioTimestamp
     departure_timestamp: GolemioTimestamp
     delay: GolemioDelay
@@ -136,63 +159,58 @@ class GolemioDeparture:
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "GolemioDeparture":
         return cls(
-            arrival_timestamp=GolemioTimestamp.from_dict(data.get("arrival_timestamp", {})),
-            departure_timestamp=GolemioTimestamp.from_dict(data.get("departure_timestamp", {})),
+            arrival_timestamp=GolemioTimestamp.from_dict(data.get("arrival_timestamp") or {}),
+            departure_timestamp=GolemioTimestamp.from_dict(data.get("departure_timestamp") or {}),
             delay=GolemioDelay.from_dict(data.get("delay")),
             route=GolemioRoute.from_dict(data.get("route", {})),
             stop=GolemioStop.from_dict(data.get("stop", {})),
-            trip=GolemioTrip.from_dict(data.get("trip", {}))
+            trip=GolemioTrip.from_dict(data.get("trip", {})),
         )
 
     def to_bus_departure(self) -> "BusDeparture":
         """Convert to our internal BusDeparture model."""
-        from .internal import BusDeparture
+        when = self.departure_timestamp.instant()
         return BusDeparture(
+            departure=int(when.timestamp()) if when else None,
             line=self.route.short_name,
             direction=self.trip.headsign,
             mins=self.departure_timestamp.get_minutes_int(),
             time_scheduled=GolemioTimestamp(scheduled=self.departure_timestamp.scheduled).format_time(),
             time_predicted=self.departure_timestamp.format_time(),
             delay_minutes=self.delay.minutes,
-            delay_seconds=self.delay.seconds
+            delay_seconds=self.delay.seconds,
         )
 
 
 @dataclass
 class GolemioResponse:
     """Full response from Golemio departures API."""
+
     departures: List[GolemioDeparture] = field(default_factory=list)
     infotexts: List[str] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "GolemioResponse":
-        departures = [
-            GolemioDeparture.from_dict(dep)
-            for dep in data.get("departures", [])
-        ]
-        return cls(
-            departures=departures,
-            infotexts=data.get("infotexts", [])
-        )
+        departures = [GolemioDeparture.from_dict(dep) for dep in data.get("departures", [])]
+        return cls(departures=departures, infotexts=data.get("infotexts", []))
 
 
 @dataclass
 class NamedayResponse:
     """Response from nameday.abalin.net API."""
+
     country: str
     nameday: str
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any], country: str = "sk") -> "NamedayResponse":
-        return cls(
-            country=country,
-            nameday=data.get("data", {}).get(country, "Unknown")
-        )
+        return cls(country=country, nameday=data.get("data", {}).get(country, "Unknown"))
 
 
 @dataclass
 class OpenMeteoCurrent:
     """Current weather data from OpenMeteo API."""
+
     temperature_2m: float
     apparent_temperature: float
     is_day: int
@@ -216,13 +234,14 @@ class OpenMeteoCurrent:
             pressure_msl=data.get("pressure_msl", 0.0),
             uv_index=data.get("uv_index", 0.0),
             cloud_cover=data.get("cloud_cover", 0),
-            visibility=data.get("visibility", 0.0)
+            visibility=data.get("visibility", 0.0),
         )
 
 
 @dataclass
 class OpenMeteoDaily:
     """Daily forecast data from OpenMeteo API."""
+
     time: List[str] = field(default_factory=list)
     temperature_2m_max: List[float] = field(default_factory=list)
     temperature_2m_min: List[float] = field(default_factory=list)
@@ -234,7 +253,7 @@ class OpenMeteoDaily:
             time=data.get("time", []),
             temperature_2m_max=data.get("temperature_2m_max", []),
             temperature_2m_min=data.get("temperature_2m_min", []),
-            weather_code=data.get("weather_code", [])
+            weather_code=data.get("weather_code", []),
         )
 
     def to_dict(self) -> Dict[str, Any]:
@@ -243,13 +262,14 @@ class OpenMeteoDaily:
             "time": self.time,
             "temperature_2m_max": self.temperature_2m_max,
             "temperature_2m_min": self.temperature_2m_min,
-            "weather_code": self.weather_code
+            "weather_code": self.weather_code,
         }
 
 
 @dataclass
 class OpenMeteoHourly:
     """Hourly series from OpenMeteo API (temperature graph)."""
+
     time: List[str] = field(default_factory=list)
     temperature_2m: List[float] = field(default_factory=list)
     apparent_temperature: List[float] = field(default_factory=list)
@@ -259,7 +279,7 @@ class OpenMeteoHourly:
         return cls(
             time=data.get("time", []),
             temperature_2m=data.get("temperature_2m", []),
-            apparent_temperature=data.get("apparent_temperature", [])
+            apparent_temperature=data.get("apparent_temperature", []),
         )
 
     def to_dict(self) -> Dict[str, Any]:
@@ -267,31 +287,52 @@ class OpenMeteoHourly:
         return {
             "time": self.time,
             "temperature_2m": self.temperature_2m,
-            "apparent_temperature": self.apparent_temperature
+            "apparent_temperature": self.apparent_temperature,
         }
 
 
 @dataclass
 class OpenMeteoResponse:
     """Full response from OpenMeteo API."""
+
     current: OpenMeteoCurrent
     daily: OpenMeteoDaily
     hourly: OpenMeteoHourly
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "OpenMeteoResponse":
+        from math import isfinite
+
+        from .enums import (
+            WEATHER_CURRENT_PARAMS,
+            WEATHER_DAILY_PARAMS,
+            WEATHER_HOURLY_PARAMS,
+        )
+
+        def valid(n):
+            return isinstance(n, (float, int)) and isfinite(n)
+
+        if not all(valid((data.get("current") or {}).get(k)) for k in WEATHER_CURRENT_PARAMS):
+            raise ValueError("Incomplete current weather")
+        for group, keys in (("hourly", WEATHER_HOURLY_PARAMS), ("daily", WEATHER_DAILY_PARAMS)):
+            series = data.get(group) or {}
+            times = series.get("time") or []
+            if len(times) < 2 or not all(isinstance(t, str) and t for t in times):
+                raise ValueError("Missing forecast times")
+            for key in keys:
+                if len(series.get(key) or []) != len(times) or not all(valid(v) for v in series[key]):
+                    raise ValueError("Incomplete forecast")
         return cls(
             current=OpenMeteoCurrent.from_dict(data.get("current", {})),
             daily=OpenMeteoDaily.from_dict(data.get("daily", {})),
-            hourly=OpenMeteoHourly.from_dict(data.get("hourly", {}))
+            hourly=OpenMeteoHourly.from_dict(data.get("hourly", {})),
         )
 
     def to_current_weather(self) -> "CurrentWeather":
         """Convert to our internal CurrentWeather model."""
         import datetime
-        from .internal import CurrentWeather
 
-        now = datetime.datetime.now().strftime("%H:%M:%S")
+        now = datetime.datetime.now(ZoneInfo("Europe/Prague")).strftime("%H:%M:%S")
 
         return CurrentWeather(
             updated=now,
@@ -307,7 +348,7 @@ class OpenMeteoResponse:
             uv=round(self.current.uv_index),
             cloud=self.current.cloud_cover,
             forecast=self.daily.to_dict(),
-            hourly=self.hourly.to_dict()
+            hourly=self.hourly.to_dict(),
         )
 
 
@@ -315,9 +356,11 @@ class OpenMeteoResponse:
 # Todoist API Models
 # ============================================================================
 
+
 @dataclass
 class TodoistTaskResponse:
     """Response model for a Todoist task from the API."""
+
     id: str
     content: str
     project_id: str
@@ -338,25 +381,25 @@ class TodoistTaskResponse:
             priority=data.get("priority", 1),
             order=data.get("child_order", 0),
             created_at=data.get("added_at"),
-            due=data.get("due")
+            due=data.get("due"),
         )
 
     def to_todoist_task(self) -> "TodoistTask":
         """Convert to internal TodoistTask model."""
-        from .internal import TodoistTask
         return TodoistTask(
             id=self.id,
             content=self.content,
             is_completed=self.is_completed,
             priority=self.priority,
             order=self.order,
-            project_id=self.project_id
+            project_id=self.project_id,
         )
 
 
 @dataclass
 class TodoistProjectResponse:
     """Response model for a Todoist project from the API."""
+
     id: str
     name: str
     color: Optional[str] = None
@@ -385,7 +428,7 @@ class TodoistProjectResponse:
             is_inbox_project=data.get("inbox_project", False),
             is_team_inbox=False,
             view_style=data.get("view_style", "list"),
-            url=None
+            url=None,
         )
 
 
@@ -393,9 +436,11 @@ class TodoistProjectResponse:
 # Google Calendar API Models
 # ============================================================================
 
+
 @dataclass
 class GoogleCalendarEventTime:
     """Time data from Google Calendar API event."""
+
     date_time: Optional[str] = None
     date: Optional[str] = None
     time_zone: Optional[str] = None
@@ -403,11 +448,7 @@ class GoogleCalendarEventTime:
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "GoogleCalendarEventTime":
         """Parse event time from API response."""
-        return cls(
-            date_time=data.get("dateTime"),
-            date=data.get("date"),
-            time_zone=data.get("timeZone")
-        )
+        return cls(date_time=data.get("dateTime"), date=data.get("date"), time_zone=data.get("timeZone"))
 
     def get_value(self) -> str:
         """Get the time value (dateTime or date)."""
@@ -421,6 +462,7 @@ class GoogleCalendarEventTime:
 @dataclass
 class GoogleCalendarEventResponse:
     """Response model for a Google Calendar event from the API."""
+
     id: str
     summary: str
     start: GoogleCalendarEventTime
@@ -437,79 +479,36 @@ class GoogleCalendarEventResponse:
             start=GoogleCalendarEventTime.from_dict(data.get("start", {})),
             end=GoogleCalendarEventTime.from_dict(data.get("end", {})),
             color_id=data.get("colorId"),
-            status=data.get("status", "confirmed")
+            status=data.get("status", "confirmed"),
         )
 
-    def to_calendar_event(self, calendar_id: str, calendar_name: str, calendar_color: str | None = None) -> "CalendarEvent":
+    def to_calendar_event(
+        self, calendar_id: str, calendar_name: str, calendar_color: str | None = None
+    ) -> "CalendarEvent":
         """Convert to internal CalendarEvent model with timezone conversion to UTC.
 
         Uses the dateTime and timeZone fields from the API response to create
         timezone-aware datetimes, then converts to UTC for consistent handling.
         """
-        from .internal import CalendarEvent
 
         is_all_day = self.start.is_all_day()
 
         # Get timezone from the event (API populates this when we pass timeZone parameter)
         # Default to Europe/Prague if not provided
-        event_tz_name = self.start.time_zone or "Europe/Prague"
-        event_tz = ZoneInfo(event_tz_name)
-        utc_tz = ZoneInfo("UTC")
-
         if is_all_day:
-            # For all-day events, use date field and construct datetime at midnight in event timezone
-            start_date_str = self.start.date
-            end_date_str = self.end.date
-
-            if start_date_str and end_date_str:
-                try:
-                    # Parse YYYY-MM-DD date and create datetime at midnight in event timezone
-                    start_date = datetime.fromisoformat(start_date_str)
-                    end_date = datetime.fromisoformat(end_date_str)
-
-                    # Create datetime at midnight in the event's timezone
-                    start_dt = start_date.replace(tzinfo=event_tz)
-                    end_dt = end_date.replace(tzinfo=event_tz)
-
-                    # Convert to UTC
-                    start_utc = start_dt.astimezone(utc_tz)
-                    end_utc = end_dt.astimezone(utc_tz)
-
-                    start_str = start_utc.isoformat()
-                    end_str = end_utc.isoformat()
-                except (ValueError, AttributeError):
-                    # Fallback to original values
-                    start_str = start_date_str
-                    end_str = end_date_str
-            else:
-                # Fallback
-                start_str = self.start.get_value()
-                end_str = self.end.get_value()
+            # Date-only events have an exclusive, local calendar end, even on DST days.
+            start_str, end_str = self.start.date, self.end.date
         else:
-            # For timed events, use dateTime field which already has timezone info
-            start_datetime_str = self.start.date_time
-            end_datetime_str = self.end.date_time
 
-            if start_datetime_str and end_datetime_str:
-                try:
-                    # Parse ISO datetime (already has timezone like +01:00)
-                    start_dt = datetime.fromisoformat(start_datetime_str)
-                    end_dt = datetime.fromisoformat(end_datetime_str)
+            def utc(moment):
+                dt = datetime.fromisoformat(moment.date_time)
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=ZoneInfo(moment.time_zone or "Europe/Prague"))
+                return dt.astimezone(ZoneInfo("UTC")).isoformat()
 
-                    # Convert to UTC
-                    start_utc = start_dt.astimezone(utc_tz)
-                    end_utc = end_dt.astimezone(utc_tz)
-
-                    start_str = start_utc.isoformat()
-                    end_str = end_utc.isoformat()
-                except (ValueError, AttributeError):
-                    # Fallback to original values
-                    start_str = start_datetime_str
-                    end_str = end_datetime_str
-            else:
-                # Fallback
-                start_str = self.start.get_value()
-                end_str = self.end.get_value()
+            start_str, end_str = utc(self.start), utc(self.end)
+        if not start_str or not end_str:
+            raise ValueError("Calendar event without start or end")
 
         return CalendarEvent(
             id=self.id,
@@ -520,13 +519,14 @@ class GoogleCalendarEventResponse:
             calendar_id=calendar_id,
             calendar_name=calendar_name,
             color_id=self.color_id,
-            calendar_color=calendar_color
+            calendar_color=calendar_color,
         )
 
 
 # ============================================================================
 # NHL tile parsing (unofficial api-web.nhle.com)
 # ============================================================================
+
 
 def _nhl_text(value: Any) -> str:
     """NHL API strings are usually {"default": "..."}; accept plain strings too."""
@@ -560,12 +560,13 @@ def _nhl_series_text(status: Dict[str, Any]) -> Optional[str]:
         return f"{bottom} wins series {bottom_wins}–{top_wins}"
     if top_wins == bottom_wins:
         return f"Series tied {top_wins}–{bottom_wins}"
-    leader, hi, lo = (top, top_wins, bottom_wins) if top_wins > bottom_wins else (bottom, bottom_wins, top_wins)
+    leader, hi, lo = (
+        (top, top_wins, bottom_wins) if top_wins > bottom_wins else (bottom, bottom_wins, top_wins)
+    )
     return f"{leader} leads {hi}–{lo}"
 
 
 def _nhl_score_team(team: Dict[str, Any]) -> "NhlScoreTeam":
-    from .internal import NhlScoreTeam
     return NhlScoreTeam(
         abbrev=team.get("abbrev", "?"),
         name=_nhl_text(team.get("name")),
@@ -607,7 +608,6 @@ def _nhl_decider(game: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 def parse_nhl_score_games(data: Dict[str, Any]) -> List["NhlScoreGame"]:
     """Parse the /v1/score/{date} response into scoreboard games, earliest first."""
-    from .internal import NhlScoreGame
 
     games: List["NhlScoreGame"] = []
     for g in data.get("games", []):
@@ -620,27 +620,31 @@ def parse_nhl_score_games(data: Dict[str, Any]) -> List["NhlScoreGame"]:
         decider_when = None
         if decider:
             label = _nhl_period_label(decider.get("periodDescriptor") or {})
-            decider_when = label if label == "SO" else f"{label} {decider.get('timeInPeriod', '')}".strip()
+            decider_when = (
+                label if label == "SO" else f"{label} {decider.get('timeInPeriod', '')}".strip()
+            )
 
-        games.append(NhlScoreGame(
-            id=g.get("id", 0),
-            state=g.get("gameState", "FUT"),
-            schedule_state=g.get("gameScheduleState", "OK"),
-            start_utc=g.get("startTimeUTC", ""),
-            away=_nhl_score_team(g.get("awayTeam") or {}),
-            home=_nhl_score_team(g.get("homeTeam") or {}),
-            period=g.get("period") or descriptor.get("number") or 0,
-            period_type=outcome.get("lastPeriodType") or descriptor.get("periodType") or "REG",
-            clock=clock.get("timeRemaining", "") or "",
-            in_intermission=bool(clock.get("inIntermission")),
-            game_type=g.get("gameType", 2) or 2,
-            series_letter=series.get("seriesLetter"),
-            series_game=series.get("gameNumberOfSeries"),
-            series_status=_nhl_series_text(series) if series else None,
-            decider=_nhl_text(decider.get("name")) if decider else None,
-            decider_team=_nhl_text(decider.get("teamAbbrev")) if decider else None,
-            decider_when=decider_when,
-        ))
+        games.append(
+            NhlScoreGame(
+                id=g.get("id", 0),
+                state=g.get("gameState", "FUT"),
+                schedule_state=g.get("gameScheduleState", "OK"),
+                start_utc=g.get("startTimeUTC", ""),
+                away=_nhl_score_team(g.get("awayTeam") or {}),
+                home=_nhl_score_team(g.get("homeTeam") or {}),
+                period=g.get("period") or descriptor.get("number") or 0,
+                period_type=outcome.get("lastPeriodType") or descriptor.get("periodType") or "REG",
+                clock=clock.get("timeRemaining", "") or "",
+                in_intermission=bool(clock.get("inIntermission")),
+                game_type=g.get("gameType", 2) or 2,
+                series_letter=series.get("seriesLetter"),
+                series_game=series.get("gameNumberOfSeries"),
+                series_status=_nhl_series_text(series) if series else None,
+                decider=_nhl_text(decider.get("name")) if decider else None,
+                decider_team=_nhl_text(decider.get("teamAbbrev")) if decider else None,
+                decider_when=decider_when,
+            )
+        )
 
     games.sort(key=lambda x: (x.start_utc, x.id))
     return games
@@ -648,32 +652,33 @@ def parse_nhl_score_games(data: Dict[str, Any]) -> List["NhlScoreGame"]:
 
 def parse_nhl_standings(data: Dict[str, Any]) -> List["NhlStanding"]:
     """Parse /v1/standings/now into rows ordered by division, then division rank."""
-    from .internal import NhlStanding
 
     rows: List["NhlStanding"] = []
     for r in data.get("standings", []):
         streak_code = r.get("streakCode") or ""
-        rows.append(NhlStanding(
-            abbrev=_nhl_text(r.get("teamAbbrev")),
-            place=_nhl_text(r.get("placeName")),
-            name=_nhl_text(r.get("teamCommonName")),
-            conference=r.get("conferenceName", ""),
-            division=r.get("divisionName", ""),
-            games_played=r.get("gamesPlayed", 0) or 0,
-            wins=r.get("wins", 0) or 0,
-            losses=r.get("losses", 0) or 0,
-            ot_losses=r.get("otLosses", 0) or 0,
-            points=r.get("points", 0) or 0,
-            point_pct=round(r.get("pointPctg", 0.0) or 0.0, 3),
-            goal_diff=r.get("goalDifferential", 0) or 0,
-            l10=f"{r.get('l10Wins', 0)}-{r.get('l10Losses', 0)}-{r.get('l10OtLosses', 0)}",
-            streak=f"{streak_code}{r.get('streakCount', 0)}" if streak_code else "",
-            division_rank=r.get("divisionSequence", 0) or 0,
-            conference_rank=r.get("conferenceSequence", 0) or 0,
-            league_rank=r.get("leagueSequence", 0) or 0,
-            wildcard_rank=r.get("wildcardSequence", 0) or 0,
-            clinch=r.get("clinchIndicator") or None,
-        ))
+        rows.append(
+            NhlStanding(
+                abbrev=_nhl_text(r.get("teamAbbrev")),
+                place=_nhl_text(r.get("placeName")),
+                name=_nhl_text(r.get("teamCommonName")),
+                conference=r.get("conferenceName", ""),
+                division=r.get("divisionName", ""),
+                games_played=r.get("gamesPlayed", 0) or 0,
+                wins=r.get("wins", 0) or 0,
+                losses=r.get("losses", 0) or 0,
+                ot_losses=r.get("otLosses", 0) or 0,
+                points=r.get("points", 0) or 0,
+                point_pct=round(r.get("pointPctg", 0.0) or 0.0, 3),
+                goal_diff=r.get("goalDifferential", 0) or 0,
+                l10=f"{r.get('l10Wins', 0)}-{r.get('l10Losses', 0)}-{r.get('l10OtLosses', 0)}",
+                streak=f"{streak_code}{r.get('streakCount', 0)}" if streak_code else "",
+                division_rank=r.get("divisionSequence", 0) or 0,
+                conference_rank=r.get("conferenceSequence", 0) or 0,
+                league_rank=r.get("leagueSequence", 0) or 0,
+                wildcard_rank=r.get("wildcardSequence", 0) or 0,
+                clinch=r.get("clinchIndicator") or None,
+            )
+        )
 
     rows.sort(key=lambda s: (s.conference, s.division, s.division_rank))
     return rows
@@ -681,7 +686,6 @@ def parse_nhl_standings(data: Dict[str, Any]) -> List["NhlStanding"]:
 
 def parse_nhl_leaders(data: Dict[str, Any], categories: List[Tuple[str, str]]) -> List["NhlLeaderBoard"]:
     """Parse a skater/goalie stats-leaders response into ordered leader boards."""
-    from .internal import NhlLeader, NhlLeaderBoard
 
     boards: List["NhlLeaderBoard"] = []
     for key, label in categories:
@@ -709,9 +713,10 @@ def parse_nhl_bracket(data: Dict[str, Any]) -> Optional["NhlBracket"]:
     Stage = the earliest round that still has an undecided series (1-4), or 5
     once the Stanley Cup Final is won. Between rounds it points at the next one.
     """
-    from .internal import NhlBracket, NhlBracketSeries, NhlBracketTeam
 
-    def team(raw: Dict[str, Any], seed: Optional[str], wins: Optional[int]) -> Optional["NhlBracketTeam"]:
+    def team(
+        raw: Dict[str, Any], seed: Optional[str], wins: Optional[int]
+    ) -> Optional["NhlBracketTeam"]:
         if not raw.get("abbrev"):
             return None
         return NhlBracketTeam(
@@ -732,14 +737,16 @@ def parse_nhl_bracket(data: Dict[str, Any]) -> Optional["NhlBracket"]:
                 winner = top_raw.get("abbrev")
             elif bottom_raw.get("id") == winner_id:
                 winner = bottom_raw.get("abbrev")
-        series_list.append(NhlBracketSeries(
-            letter=s.get("seriesLetter", ""),
-            round=s.get("playoffRound", 0) or 0,
-            title=s.get("seriesTitle", ""),
-            top=team(top_raw, s.get("topSeedRankAbbrev"), s.get("topSeedWins")),
-            bottom=team(bottom_raw, s.get("bottomSeedRankAbbrev"), s.get("bottomSeedWins")),
-            winner=winner,
-        ))
+        series_list.append(
+            NhlBracketSeries(
+                letter=s.get("seriesLetter", ""),
+                round=s.get("playoffRound", 0) or 0,
+                title=s.get("seriesTitle", ""),
+                top=team(top_raw, s.get("topSeedRankAbbrev"), s.get("topSeedWins")),
+                bottom=team(bottom_raw, s.get("bottomSeedRankAbbrev"), s.get("bottomSeedWins")),
+                winner=winner,
+            )
+        )
 
     if not any(x.top or x.bottom for x in series_list):
         return None

@@ -1,28 +1,14 @@
-# Core Framework
-fastapi
-uvicorn[standard]
-
-# MQTT Client
-paho-mqtt
-
-# Configuration
-python-dotenv
-
-# System Monitoring
-psutil
-
-# HTTP Client
-httpx
-
-# Google Calendar API (Service Account)
-google-auth
-google-api-python-client
-
-# Photo tile: resizing photos into the display cache (+ iPhone HEIC support)
-Pillow
-pillow-heif
-
-# Note: Pin versions to ensure reproducible builds
-# Update periodically for security patches
-# Test on Raspberry Pi before updating production
-starlette
+fastapi==0.168.3
+starlette==1.11.2
+uvicorn[standard]==0.58.0
+paho-mqtt==2.2.0
+python-dotenv==1.2.4
+psutil==7.2.2
+httpx==0.29.0
+google-auth==2.63.7
+google-api-python-client==2.204.1
+google-auth-httplib2==0.4.4
+httplib2==0.32.1
+Pillow==13.0.0
+pillow-heif==1.9.0
+anyio==4.16.0

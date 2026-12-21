@@ -1,89 +1,58 @@
-# Home Hub 🏠
+# Home Hub
 
-A real-time IoT dashboard for Raspberry Pi 5, displaying sensor data, weather, public transport, and system metrics on a kiosk display.
+Home Hub is a Raspberry Pi dashboard for a household in Prague. A single FastAPI service collects Pico sensor readings, keeps a SQLite history and feeds a Chromium kiosk over WebSocket. The browser uses native JavaScript modules and local CSS.
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│  🗺️ Traffic    │  🗺️ Traffic    │  📅 Calendar   │  📅 Calendar  │
-│     Map 1      │     Map 2      │      #1        │      #2       │
-├────────────────┴────────────────┴────────────────┴──────────────┤
-│  ⏰ Clock      │        🌤️ Weather & 🌡️ Sensors       │  🚌 Bus    │
-│  💻 System     │                                       │ Departures │
-└─────────────────────────────────────────────────────────────────┘
-```
+| Prague time by default | Display |
+| --- | --- |
+| 05:30 to 08:00 | Calendar, Todoist lists, departures and weather |
+| 08:00 to 22:00 | Calendar, photos, NHL, departures and weather |
+| 22:00 to 05:30 | Dim clock and date |
 
-## Features
+The top bar combines time, date, Slovak name day, room temperatures and balcony readings. The [hands-free display](http://127.0.0.1:8000/?kiosk=1) keeps the compact month on screen. Busy dates and long task lists advance automatically. No input is required.
 
-- **IoT Sensors** - Real-time temperature, humidity, pressure from Raspberry Pi Pico 2W devices
-- **Weather** - Current conditions & 7-day forecast via Open-Meteo API
-- **Transport** - Live Prague bus departures via Golemio API
-- **System Monitor** - CPU, RAM, Disk, Temperature metrics
-- **Photos** - Random family photos from a folder on the Pi and/or a shared Google Drive folder, crossfading (day mode)
-- **Kiosk Modes** - Automatic day/night display switching
-- **Real-time Updates** - WebSocket-based instant UI updates
+The [interactive dashboard](http://127.0.0.1:8000/?kiosk=0) retains **Week**, **Month**, **Wide**, expanded calendar, date details and diagnostics. Changing the browser layout leaves the wall display alone.
 
-## Tech Stack
+## Getting started
 
-| Layer          | Technology                                         |
-|----------------|----------------------------------------------------|
-| Backend        | Python 3.14, FastAPI, Paho-MQTT, SQLite            |
-| Frontend       | HTML5, CSS3, Vanilla JavaScript, Lucide Icons      |
-| IoT            | Raspberry Pi Pico 2W, MicroPython, DS18B20, BME280 |
-| Infrastructure | Raspberry Pi 5, Mosquitto MQTT                     |
+Use Python 3.11 or newer. From a new checkout run
 
-## Quick Start
-
-```bash
-# Setup
-./setup.sh
-
-# Configure
-cp .env.example .env
-# Edit .env with your settings
-
-# Run
+```sh
+python3 -m venv venv
+. venv/bin/activate
+python -m pip install -r requirements.txt
+cp -n .env.example .env
 python main.py
 ```
 
-Access at `http://localhost:8000`
+Open [the dashboard](http://127.0.0.1:8000/) or [diagnostics](http://127.0.0.1:8000/diagnostics) on the same machine. The app can start without the MQTT broker. Private integrations need their own credentials in `.env`. See the [settings template](.env.example).
 
-## Architecture
+**Upgrading an existing Pi** — [Back up the sensor database first](doc/deployment.md#upgrade-an-existing-pi). The database leaves version control in this release. Review older interval and bind settings, which override the defaults.
 
-```mermaid
-flowchart LR
-    SENSORS["🌡️ IoT Sensors"] -->|MQTT| BROKER["📡 Mosquitto"]
-    BROKER --> SERVER["🖥️ FastAPI"]
-    SERVER -->|WebSocket| DASHBOARD["📺 Dashboard"]
-    APIS["🌐 External APIs"] --> SERVER
+## Tests
+
+```sh
+python -m unittest discover -s tests -v
+node --test tests/calendar.mjs
 ```
+
+The browser checks use the Playwright package and Chromium. Install these in a temporary directory on a development computer. The tests supply simulated HTTP and WebSocket responses and use no real calendar, photo library or MQTT service.
+
+```sh
+tools=$(mktemp -d)
+npm install --prefix "$tools" playwright
+"$tools/node_modules/.bin/playwright" install chromium
+NODE_PATH="$tools/node_modules" node tests/kiosk.cjs
+```
+
+Set `HUB_PREVIEWS` to an existing output directory to write screenshots. The optional team logos come from files named `BOS_dark.svg` etc. in that directory. The NHL shield is bundled.
 
 ## Documentation
 
-| Document                                  | Description              |
-|-------------------------------------------|--------------------------|
-| [Overview](./doc/OVERVIEW.md)             | Complete system overview |
-| [Architecture](./doc/architecture.md)     | Design & patterns        |
-| [Backend](./doc/backend.md)               | Server components        |
-| [Frontend](./doc/frontend.md)             | Dashboard UI             |
-| [Database](./doc/database.md)             | Data storage             |
-| [API Reference](./doc/api-reference.md)   | REST & WebSocket APIs    |
-| [Deployment](./doc/deployment.md)         | Raspberry Pi setup       |
-| [IoT Sensors](./doc/iot-devices/setup.md) | Sensor hardware & code   |
-
-## Configuration
-
-Key environment variables:
-
-| Variable                       | Description              |
-|--------------------------------|--------------------------|
-| `MQTT_BROKER`                  | MQTT broker address      |
-| `GOLEMIO_API_KEY`              | Prague transport API key |
-| `LOCATION_LATITUDE/LONGITUDE`  | Weather location         |
-| `MORNING/DAY/NIGHT_MODE_START` | Kiosk mode times         |
-| `PHOTOS_DIR` / `PHOTOS_DRIVE_FOLDER_ID` | Photo tile sources ([setup](./doc/deployment.md#6-photo-tile)) |
-
-See [Backend Documentation](./doc/backend.md) for full configuration reference.
+- [Operation](doc/OVERVIEW.md) and [Pi deployment](doc/deployment.md)
+- [Architecture](doc/architecture.md), [backend](doc/backend.md) and [storage](doc/database.md)
+- [HTTP and WebSocket API](doc/api-reference.md) and [frontend](doc/frontend.md)
+- [Pico setup and wiring](doc/iot-devices/setup.md)
 
 ## License
 
-MIT
+MIT. The [NHL shield](https://assets.nhle.com/logos/nhl/svg/NHL_dark.svg) and team marks belong to their respective owners.

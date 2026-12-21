@@ -1,0 +1,784 @@
+/* Weather */
+#weather .heading .icon,
+.sun {
+    color: #ffd18a;
+}
+#weather-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    gap: 0.7rem;
+}
+.conditions {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 1rem;
+}
+#condition .icon {
+    width: 3.75rem;
+    height: 3.75rem;
+    color: #aad5ff;
+    stroke-width: 1.55;
+}
+#condition .sun,
+#forecast .sun {
+    color: #ffd18a;
+}
+#degrees {
+    font-size: 3.5rem;
+    line-height: 1.18;
+    letter-spacing: -0.06em;
+    font-weight: 600;
+}
+#description {
+    font-size: 1.18rem;
+}
+#feels {
+    color: var(--text-dim);
+}
+#details {
+    display: flex;
+    justify-content: space-between;
+}
+#details > div {
+    display: grid;
+    gap: 0.1rem;
+}
+#details b {
+    font-weight: 550;
+    font-size: 0.88rem;
+}
+#details small {
+    font-size: 0.8rem;
+}
+#graph {
+    min-height: 0;
+    flex: 1;
+    display: grid;
+    place-items: center;
+}
+#graph svg {
+    height: 100%;
+    width: 100%;
+    min-height: 0;
+    overflow: visible;
+}
+#graph text {
+    text-anchor: middle;
+    fill: var(--text-faint);
+    font-size: 14px;
+}
+#graph .peak {
+    fill: var(--text);
+    font-size: 16px;
+}
+#forecast {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    padding-top: 0.7rem;
+    border-top: 1px solid var(--border-strong);
+}
+.forecast-day {
+    display: grid;
+    place-items: center;
+    gap: 0.2rem;
+}
+.forecast-day span {
+    font-size: 0.87rem;
+    color: var(--text-dim);
+}
+.forecast-day:first-child span {
+    color: var(--accent);
+}
+.forecast-day .icon {
+    color: #b4d7fa;
+}
+.range {
+    display: none;
+}
+@media (min-width: 1051px) and (min-aspect-ratio: 5/4) {
+    [data-mode='morning'] #weather-body {
+        gap: 1.3rem;
+    }
+    [data-mode='morning'] #degrees {
+        font-size: 5rem;
+    }
+    [data-mode='morning'] #details {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1rem;
+    }
+    [data-mode='morning'] #details b {
+        font-size: 1.1rem;
+    }
+    [data-mode='morning'] #forecast {
+        display: flex;
+        flex-direction: column;
+        gap: 0.8rem;
+    }
+    [data-mode='morning'] .forecast-day {
+        grid-template-columns: 4fr 2fr 2fr 9fr 2fr;
+        gap: 1rem;
+    }
+    [data-mode='morning'] .forecast-day span {
+        justify-self: start;
+        font-size: 1rem;
+    }
+    [data-mode='morning'] .range {
+        display: block;
+        width: 100%;
+        height: 0.3rem;
+        border-radius: 20px;
+        background: var(--border-strong);
+    }
+    .range i {
+        display: block;
+        position: relative;
+        background: var(--accent);
+        border-radius: 20px;
+        height: 100%;
+    }
+}
+/* Agenda and optional month */
+#calendar .icon {
+    color: #b7afff;
+}
+#calendar-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-height: 0;
+}
+.week {
+    display: grid;
+    grid-template-rows: repeat(7, minmax(min-content, 1fr));
+    min-height: 0;
+    flex: 1;
+}
+.agenda-day,
+.day {
+    color: var(--text);
+    text-align: left;
+    background: none;
+    border-radius: 0;
+    font: inherit;
+    min-width: 0;
+}
+.agenda-day {
+    display: flex;
+    gap: 0.95rem;
+    align-items: center;
+    padding: 0.34rem 0;
+    border-top: 1px solid var(--border);
+}
+.agenda-day:hover,
+button.day:hover {
+    background: #25354b;
+    color: var(--text);
+}
+.stamp {
+    display: grid;
+    place-items: center;
+    min-width: 3rem;
+    padding: 0.2rem 0.3rem;
+    border-radius: 0.65rem;
+}
+.stamp b {
+    font-weight: 600;
+    font-size: 1.28rem;
+    line-height: 1.18;
+}
+.stamp small {
+    font-size: 0.84rem;
+}
+.today .stamp {
+    background: #d3d0ff;
+    color: #151531;
+}
+.today small {
+    color: inherit;
+}
+.entries {
+    flex: 1;
+    display: grid;
+    min-width: 0;
+    gap: 0.38rem;
+}
+.event {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    min-width: 0;
+    line-height: 1.35;
+}
+.event-time {
+    width: 4.15rem;
+    flex: none;
+    color: var(--text-dim);
+    font-size: 0.93rem;
+}
+.active .event-time {
+    color: var(--accent);
+}
+.event-detail {
+    display: grid;
+    gap: 0.05rem;
+    min-width: 0;
+    padding-left: 0.68rem;
+    border-left: 3px solid var(--calendar);
+}
+.event-detail strong,
+.destination,
+.day b {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.event-detail strong {
+    font-weight: 550;
+    font-size: 1.03rem;
+}
+.more {
+    color: #d3d0ff;
+}
+.free {
+    color: var(--text-faint);
+    font-size: 0.93rem;
+}
+.later,
+.task-scroll {
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+}
+.later {
+    max-height: 24%;
+    min-height: 0;
+}
+.later .agenda-day {
+    width: 100%;
+}
+.later-title,
+.project h3,
+.stops h3 {
+    color: var(--text-dim);
+    font-size: 0.94rem;
+    margin-bottom: 0.6rem;
+}
+.later-title {
+    margin: 0;
+    color: #c5bdff;
+}
+#calendar.expanded {
+    position: absolute;
+    inset: 0;
+    grid-area: auto;
+    z-index: 5;
+}
+.month {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-rows: auto repeat(var(--weeks, 6), minmax(0, 1fr));
+    height: 100%;
+    gap: 0.3rem;
+}
+.month > small {
+    text-align: center;
+}
+.calendar-controls {
+    display: flex;
+    gap: 0.12rem;
+    padding: 0.19rem;
+    background: var(--bg);
+    border-radius: 0.58rem;
+}
+.calendar-controls button {
+    background: none;
+    padding: 0.32rem 0.5rem;
+    font-size: 0.8rem;
+}
+.calendar-controls button[aria-pressed='true'] {
+    background: #323557;
+    color: #e3ddff;
+}
+#switch-view {
+    display: grid;
+    place-items: center;
+    padding: 0.5rem;
+}
+#switch-view[aria-expanded='true'] {
+    color: var(--accent);
+}
+#calendar .heading {
+    gap: 0.55rem;
+}
+#calendar .heading small {
+    max-width: 6.4rem;
+    line-height: 1.15;
+}
+#calendar:not(.expanded) h2 {
+    white-space: nowrap;
+}
+.day {
+    padding: 0.25rem 0.4rem;
+    overflow: hidden;
+    background: var(--glass);
+    border-radius: 0.48rem;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    container-type: size;
+}
+.day-number {
+    display: flex;
+    justify-content: space-between;
+    font-size: 1rem;
+}
+.day-number small {
+    font-size: 0.77rem;
+}
+.day b {
+    display: flex;
+    min-width: 0;
+    gap: 0.38rem;
+    font-weight: 550;
+    font-size: 0.86rem;
+    border-left: 3px solid var(--calendar);
+    padding-left: 0.38rem;
+    margin-top: 0.18rem;
+}
+.day b span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.day time {
+    color: var(--text-dim);
+    font-size: 0.92em;
+}
+.day.other {
+    opacity: 0.4;
+}
+.day.past:not(.other) {
+    opacity: 0.78;
+}
+.day.today {
+    outline: 1.5px solid #b7afff;
+    background: #282c46;
+}
+.day.today .day-number {
+    color: #d3d0ff;
+    font-weight: 750;
+}
+#calendar:not(.expanded) .month {
+    gap: 0.2rem;
+}
+#calendar:not(.expanded) .day {
+    padding: 0.25rem;
+    gap: 0.18rem;
+}
+#calendar:not(.expanded) .day b {
+    display: block;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: normal;
+    hyphens: auto;
+    line-height: 1.2;
+    font-size: clamp(10px, min(0.82rem, 9cqh), 0.91rem);
+    margin: 0.1rem 0 0;
+    padding-left: 0.2rem;
+    border-width: 2px;
+}
+#calendar:not(.expanded) .day time {
+    display: block;
+    color: var(--calendar);
+    font-weight: 600;
+}
+#calendar:not(.expanded) .day b span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+}
+#calendar:not(.expanded) .day b:only-of-type span {
+    -webkit-line-clamp: 4;
+}
+@media (min-width: 1051px) and (min-aspect-ratio: 5/4) {
+    body[data-calendar='wide'] main {
+        grid-template-columns: 46fr 27fr 27fr;
+    }
+    [data-calendar='wide'] .panel,
+    [data-calendar='wide'] .nhl-panel {
+        padding: 1rem;
+    }
+    [data-calendar='wide'] .stops {
+        gap: 0.85rem;
+    }
+    [data-calendar='wide'] .bus {
+        column-gap: 0.36rem;
+    }
+    [data-calendar='wide'] .countdown {
+        font-size: 0.94rem;
+    }
+    [data-calendar='wide'][data-mode='day'] #details > div:nth-child(n + 5) {
+        display: none;
+    }
+}
+@media (max-width: 1450px) {
+    #calendar:not(.expanded) .heading .icon {
+        display: none;
+    }
+    #calendar .heading {
+        gap: 0.35rem;
+    }
+    #calendar .heading small {
+        font-size: 0.73rem;
+    }
+    #calendar:not(.expanded) h2 {
+        font-size: 1.06rem;
+    }
+    #calendar:not(.expanded) .day {
+        padding: 0.2rem 0.14rem;
+    }
+    .day-number {
+        font-size: 0.9rem;
+    }
+}
+@media (max-width: 1050px), (max-aspect-ratio: 5/4) {
+    body[data-calendar='wide'] #calendar {
+        grid-column: 1/-1;
+    }
+    body[data-calendar='wide'] main {
+        grid-template-areas: 'agenda agenda' 'agenda agenda' 'photo weather' 'nhl bus';
+        grid-template-rows: 340px 340px 420px 390px;
+    }
+    body[data-calendar='wide'][data-mode='morning'] main {
+        grid-template-areas: 'agenda agenda' 'agenda agenda' 'tasks weather' 'bus bus';
+    }
+}
+@media (max-width: 760px) {
+    .calendar-controls button {
+        padding: 0.3rem 0.36rem;
+    }
+    #calendar .heading small {
+        max-width: 3.3rem;
+    }
+    #calendar:not(.expanded) .heading small:not(:empty) {
+        display: none;
+    }
+    #calendar .heading h2 {
+        margin-right: auto;
+    }
+    #calendar.expanded .day b {
+        flex-direction: column;
+        gap: 0;
+    }
+}
+#day-events {
+    background: var(--surface);
+    color: var(--text);
+    border-radius: 1rem;
+    border: 1px solid var(--border-strong);
+    padding: 1.6rem;
+    width: min(34rem, 94vw);
+    max-height: 82vh;
+}
+#day-events::backdrop {
+    background: #050a14bb;
+}
+#day-events .heading {
+    justify-content: space-between;
+    margin-bottom: 1.1rem;
+}
+#day-events .event {
+    padding: 0.74rem 0;
+    border-top: 1px solid var(--border);
+}
+#day-events strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+@media (max-width: 1050px), (max-aspect-ratio: 5/4) {
+    #calendar.expanded {
+        position: fixed;
+        inset: 1rem;
+        height: auto;
+    }
+}
+@media (max-height: 820px), (max-width: 760px) {
+    #calendar-body {
+        gap: 0.6rem;
+    }
+    .agenda-day {
+        padding: 0.25rem 0;
+        gap: 0.6rem;
+    }
+    .entries {
+        gap: 0.22rem;
+    }
+    .stamp b {
+        font-size: 1.1rem;
+    }
+    .stamp {
+        padding: 0.1rem 0.22rem;
+    }
+    .event {
+        gap: 0.25rem;
+    }
+    .event-detail {
+        padding-left: 0.45rem;
+    }
+}
+/* Tasks */
+#task-lists {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    flex: 1;
+    min-height: 0;
+}
+.project {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+.task {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    padding: 0.54rem 0.12rem;
+    border-top: 1px solid var(--border);
+    overflow-wrap: anywhere;
+}
+.task::before {
+    content: '';
+    height: 0.83rem;
+    width: 0.83rem;
+    border: 2px solid var(--text-faint);
+    border-radius: 100%;
+    flex: none;
+}
+.task[data-priority='4']::before {
+    border-color: var(--danger);
+}
+.task[data-priority='3']::before {
+    border-color: var(--warning);
+}
+/* Departures */
+.stops {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+    flex: 1;
+    min-height: 0;
+}
+.stops > div {
+    display: flex;
+    flex-direction: column;
+}
+.stops > div > div {
+    display: grid;
+    grid-auto-rows: 1fr;
+    flex: 1;
+    min-height: 0;
+}
+.bus {
+    align-items: center;
+    display: grid;
+    column-gap: 0.6rem;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: 1fr 1fr;
+    border-top: 1px solid var(--border);
+}
+.line {
+    grid-row: span 2;
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #a6cdff;
+    background: #213953;
+    border-radius: 7px;
+    padding: 0.3rem 0.42rem;
+}
+.line[data-line='155'] {
+    background: #163b39;
+    color: #8ce5c5;
+}
+.line[data-line='146'] {
+    background: #423050;
+    color: #f2bcef;
+}
+.destination {
+    font-size: 0.94rem;
+    align-self: end;
+}
+.eta {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+    color: var(--text-faint);
+    font-size: 0.82rem;
+}
+.late {
+    color: var(--warning);
+}
+.countdown {
+    grid-column: 3;
+    grid-row: 1/3;
+    font-weight: 650;
+    font-size: 1.05rem;
+}
+.now {
+    color: var(--accent);
+}
+@media (max-height: 820px) and (min-width: 1051px) {
+    .panel {
+        gap: 0.65rem;
+    }
+    #weather-body {
+        gap: 0.4rem;
+    }
+    [data-mode='day'] #details > div:nth-child(n + 5) {
+        display: none;
+    }
+    [data-mode='morning'] #weather-body {
+        gap: 0.7rem;
+    }
+    [data-mode='morning'] #forecast {
+        gap: 0.4rem;
+    }
+    .bus .destination {
+        font-size: 0.88rem;
+    }
+}
+@media (max-width: 600px) {
+    #details > div:nth-child(n + 5) {
+        display: none;
+    }
+    .stops {
+        gap: 0.6rem;
+    }
+    .bus {
+        column-gap: 0.25rem;
+    }
+    .bus .line {
+        padding: 0.15rem;
+        font-size: 0.86rem;
+    }
+    .countdown {
+        font-size: 0.84rem;
+    }
+    .day {
+        padding: 0.15rem;
+    }
+    .day b {
+        font-size: 0.74rem;
+    }
+}
+
+[data-calendar='month'] #calendar:not(.expanded) .day {
+    padding-inline: 0.14rem;
+}
+[data-calendar='month'] #calendar:not(.expanded) .day b {
+    letter-spacing: -0.01em;
+    padding: 0;
+    border: 0;
+    font-size: clamp(10px, min(0.75rem, 9cqh), 0.85rem);
+}
+[data-calendar='month'] #calendar:not(.expanded) .day b span {
+    overflow-wrap: break-word;
+}
+@container (max-height:92px) {
+    #calendar:not(.expanded) .day b:not(:only-of-type) span {
+        -webkit-line-clamp: 1;
+    }
+}
+
+#calendar:not(.expanded) .day b span {
+    text-wrap: pretty;
+}
+#calendar:not(.expanded) .day b:not(:has(time)) span {
+    color: color-mix(in srgb, var(--calendar) 42%, white);
+}
+
+/* The wall display keeps a steady month grid and pages only the overflow. */
+[data-kiosk] .calendar-controls,
+[data-kiosk] #switch-view,
+[data-kiosk] .health .icon {
+    display: none;
+}
+[data-kiosk] #calendar .heading small {
+    max-width: none;
+}
+[data-kiosk] .month {
+    height: auto;
+    flex: 1;
+    min-height: 0;
+}
+[data-kiosk] .task-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+[data-kiosk] .project h3 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+[data-kiosk] .position {
+    white-space: nowrap;
+    font-size: 0.81rem;
+    color: var(--text-faint);
+}
+[data-kiosk] .task::before {
+    flex: none;
+}
+[data-kiosk] .day-number small {
+    font-size: 0.72rem;
+    color: var(--text-dim);
+}
+.upcoming-event {
+    display: flex;
+    align-items: center;
+    gap: 0.88rem;
+    border-top: 1px solid var(--border-strong);
+    padding-top: 0.85rem;
+    min-height: 4.2rem;
+    flex: none;
+}
+.upcoming-date {
+    display: grid;
+    min-width: 4.7rem;
+    gap: 0.08rem;
+}
+.upcoming-date strong {
+    font-size: 1.04rem;
+}
+.upcoming-date small {
+    color: #c5bdff;
+    font-weight: 600;
+}
+.upcoming-event .event-detail {
+    flex: 1;
+    gap: 0.08rem;
+}
+.upcoming-event .event-detail strong {
+    font-size: 1.05rem;
+}
+.upcoming-event .event-detail small {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+@media (min-width: 1051px) and (max-width: 1450px) {
+    [data-kiosk] .health:not(.warning) #health {
+        display: inline;
+    }
+    [data-kiosk] #calendar:not(.expanded) .heading .icon {
+        display: block;
+    }
+}
