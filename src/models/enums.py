@@ -1,10 +1,12 @@
 """Enums and constants used across the application."""
+
 from enum import Enum
 from typing import Dict, List, Set, Tuple
 
 
 class ThermalSensor(str, Enum):
     """Known thermal sensor names across different platforms."""
+
     CPU_THERMAL = "cpu_thermal"  # Raspberry Pi
     CORETEMP = "coretemp"  # Intel CPUs
     K10TEMP = "k10temp"  # AMD CPUs
@@ -20,28 +22,16 @@ THERMAL_SENSOR_PRIORITY: List[ThermalSensor] = [
 ]
 
 
-class WebSocketMessageType(str, Enum):
-    """WebSocket message type identifiers."""
-    INITIAL = "initial"
-    SENSOR_STATUS = "sensor_status"
-    TRANSPORT = "transport"
-    WEATHER = "weather"
-    NAMEDAY = "nameday"
-    SYSTEM = "system"
-    HEARTBEAT = "heartbeat"
-    TODOIST = "todoist"
-    CALENDAR = "calendar"
-    NHL = "nhl"
-
-
 class BusStop(str, Enum):
     """Prague bus stop IDs."""
+
     MALESICKA = "U357Z1P"
     OLGY_HAVLOVE = "U1064Z2P"
 
 
 class BusLine(str, Enum):
     """Prague bus line numbers."""
+
     LINE_133 = "133"
     LINE_146 = "146"
     LINE_155 = "155"
@@ -56,6 +46,7 @@ BUS_STOP_LINES: Dict[BusStop, Set[BusLine]] = {
 
 class ApiUrl(str, Enum):
     """External API URLs."""
+
     GOLEMIO_DEPARTURES = "https://api.golemio.cz/v2/pid/departureboards"
     NAMEDAY = "https://nameday.abalin.net/api/V2/today"
     OPEN_METEO = "https://api.open-meteo.com/v1/forecast"
@@ -76,12 +67,14 @@ class ApiUrl(str, Enum):
 
 class NhlPhase(str, Enum):
     """Which part of the NHL season the tile is showing."""
-    REGULAR = "regular"    # scores, standings, regular-season leaders
+
+    REGULAR = "regular"  # scores, standings, regular-season leaders
     PLAYOFFS = "playoffs"  # bracket, playoff leaders (kept through the summer)
 
 
 class NhlGameType(int, Enum):
     """NHL API game types."""
+
     PRESEASON = 1
     REGULAR = 2
     PLAYOFFS = 3
@@ -133,6 +126,7 @@ WEATHER_HOURLY_PARAMS: List[str] = [
 
 class ApiParam(str, Enum):
     """API query parameter names."""
+
     # OpenMeteo
     LATITUDE = "latitude"
     LONGITUDE = "longitude"
@@ -165,12 +159,14 @@ class ApiParam(str, Enum):
 
 class ApiHeader(str, Enum):
     """API header names."""
+
     X_ACCESS_TOKEN = "X-Access-Token"
     AUTHORIZATION = "Authorization"
 
 
 class ApiValue(str, Enum):
     """Common API parameter values."""
+
     # Golemio modes
     DEPARTURES = "departures"
     # Timezones
@@ -183,11 +179,13 @@ class ApiValue(str, Enum):
 
 class ApiResponseKey(str, Enum):
     """Common API response keys."""
+
     ITEMS = "items"
 
 
 class WeatherCode(int, Enum):
     """WMO Weather interpretation codes (WW) from Open-Meteo API."""
+
     CLEAR_SKY = 0
     MAINLY_CLEAR = 1
     PARTLY_CLOUDY = 2

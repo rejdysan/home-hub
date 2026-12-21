@@ -112,31 +112,8 @@ Example: `pico/temperature/bedroom`
 | [config.py](./raspberry-pi-pico-2w-micropython/config.md) | WiFi and MQTT credentials |
 | [main.py](./raspberry-pi-pico-2w-micropython/main-temperature-ds18b20.md) | Main sensor loop |
 | [umqtt/simple.py](./raspberry-pi-pico-2w-micropython/umqtt/simple.md) | MQTT client library |
-| [umqtt/robust.py](./raspberry-pi-pico-2w-micropython/umqtt/robust.md) | Robust MQTT wrapper |
 
-## Data Flow
-
-```mermaid
-sequenceDiagram
-    participant Sensor as DS18B20
-    participant Pico as Pico 2W
-    participant MQTT as MQTT Broker
-    participant Hub as Home Hub
-
-    loop Every 10 seconds
-        Pico->>Sensor: Request temperature
-        Sensor->>Pico: Return temperature value
-        
-        alt Valid reading
-            Pico->>MQTT: PUBLISH pico/temperature/bedroom
-            MQTT->>Hub: Forward message
-        else Invalid (85°C or out of range)
-            Pico->>Pico: Skip, retry next cycle
-        end
-    end
-```
-
----
+The program scans for a probe on startup and after a read failure. It waits 750 ms for conversion before reading.
 
 # BME280 Multi-Sensor Setup
 
@@ -204,30 +181,8 @@ Example topics for balcony sensor:
 | [main.py](./raspberry-pi-pico-2w-micropython/main-multisensor-bme280.md) | Main sensor loop |
 | [BME280.py](./raspberry-pi-pico-2w-micropython/BME280.md) | BME280 I2C driver |
 | [umqtt/simple.py](./raspberry-pi-pico-2w-micropython/umqtt/simple.md) | MQTT client library |
-| [umqtt/robust.py](./raspberry-pi-pico-2w-micropython/umqtt/robust.md) | Robust MQTT wrapper |
 
-## Data Flow
-
-```mermaid
-sequenceDiagram
-    participant Sensor as BME280
-    participant Pico as Pico 2W
-    participant MQTT as MQTT Broker
-    participant Hub as Home Hub
-
-    loop Every 10 seconds
-        Pico->>Sensor: Read via I2C
-        Sensor->>Pico: Temperature, Humidity, Pressure
-        
-        Pico->>MQTT: PUBLISH pico/temperature/balcony
-        Pico->>MQTT: PUBLISH pico/humidity/balcony
-        Pico->>MQTT: PUBLISH pico/pressure/balcony
-        
-        MQTT->>Hub: Forward messages
-    end
-```
-
----
+The program reuses the sensor and publishes numeric values in °C, percent and hPa. Temperature comes first so the driver can compensate the other readings.
 
 ## LED Status Patterns
 
@@ -265,78 +220,11 @@ flowchart TB
 
 ---
 
-## Watchdog Timer
+## Installation and recovery
 
-Both sensor implementations include a watchdog timer for automatic recovery:
+1. Copy the [connection settings](raspberry-pi-pico-2w-micropython/config.md) as `config.py`. Keep the old address in `static_ip` if needed.
+2. Copy the [MQTT client](raspberry-pi-pico-2w-micropython/umqtt/simple.md) to `umqtt/simple.py`. For the BME280 copy its driver as `BME280.py`.
+3. Install the matching example as `main.py`. Restart one board at a time and verify it on the diagnostics page. The program sends numeric bytes roughly every ten seconds.
+4. Check the room name, GPIO assignments and broker permissions if the value stays offline. A subscriber needs read access to `pico/+/+`. Give each board write access only to its own topics.
 
-```mermaid
-flowchart LR
-    START["Device Running"]
-    FEED["wdt.feed()"]
-    TIMEOUT["8 Second Timeout"]
-    RESET["Automatic Reset"]
-
-    START --> |"Every loop iteration"| FEED
-    FEED --> |"Resets timer"| START
-    START --> |"If code hangs"| TIMEOUT
-    TIMEOUT --> RESET
-    RESET --> START
-
-    style TIMEOUT fill:#fee2e2
-    style RESET fill:#fef3c7
-```
-
-The watchdog timer (`WDT`) ensures the device automatically restarts if:
-- Code enters an infinite loop
-- Network operation hangs
-- Sensor communication fails
-
----
-
-## File Structure on Pico
-
-Upload files to the Pico using Thonny IDE:
-
-```
-/
-├── main.py          # Main sensor code
-├── config.py        # WiFi/MQTT credentials
-├── BME280.py        # (BME280 only) I2C driver
-└── umqtt/
-    ├── simple.py    # MQTT client
-    └── robust.py    # Robust wrapper
-```
-
----
-
-## Configuration Template
-
-Edit `config.py` with your network settings:
-
-```python
-wifi_ssid = 'YourWiFiName'
-wifi_password = 'YourWiFiPassword'
-mqtt_server = b'192.168.0.50'  # Raspberry Pi 5 IP
-mqtt_username = b'pico_bedroom'
-mqtt_password = b'your_mqtt_password'
-```
-
----
-
-## Troubleshooting
-
-| Issue | Possible Cause | Solution |
-|-------|---------------|----------|
-| No LED activity | No power | Check USB connection |
-| Slow blinking forever | WiFi not connecting | Verify SSID/password |
-| 4 fast blinks | MQTT connection failed | Check broker IP and credentials |
-| Reading 85°C | DS18B20 power issue | Check wiring and pull-up resistor |
-| No sensor found | I2C address wrong | Try 0x77 instead of 0x76 |
-
----
-
-## References
-
-- [Raspberry Pi Pico: DS18B20 Temperature Sensor (MicroPython)](https://randomnerdtutorials.com/raspberry-pi-pico-ds18b20-micropython/)
-- [Raspberry Pi Pico W: Getting Started with MQTT (MicroPython)](https://randomnerdtutorials.com/raspberry-pi-pico-w-mqtt-micropython/)
-- [Raspberry Pi Pico: BME280 Get Temperature, Humidity, and Pressure (MicroPython)](https://randomnerdtutorials.com/raspberry-pi-pico-bme280-micropython/)
+The watchdog timeout is eight seconds. During WiFi connection, retry delays and normal sleep, the program feeds it each second. Retries back off to thirty seconds. The MQTT socket times out after three seconds. A failed sensor read clears the cached probe. The broker link stays open during normal samples.

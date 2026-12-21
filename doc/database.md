@@ -1,309 +1,32 @@
-# Database Documentation
+# Sensor history
 
-> SQLite database schema, queries, and data management patterns.
+The database path is `DB_NAME`, relative to the project root unless absolute. The default is `sensors.db`. Keep this file and its SQLite sidecars private. See [the upgrade instructions](deployment.md#upgrade-an-existing-pi) before switching a deployed checkout.
 
----
+## Schema and writes
 
-## Overview
+`src/database.py` upgrades unversioned databases to `PRAGMA user_version=1`. It preserves the existing tables, column names and trigger. A newer version raises an error at startup. All persisted timestamps use UTC.
 
-Home Hub uses SQLite as its persistence layer, chosen for:
-- **Simplicity**: Single file, no separate server process
-- **Low footprint**: Minimal resource usage on Raspberry Pi
-- **Reliability**: ACID-compliant with WAL mode enabled
+| Object | Purpose |
+| --- | --- |
+| `reading` | Historical samples with `id`, `sensor`, `property`, `temp` and `ts` |
+| `current_status` | Most recent persisted value per `(sensor, property)` |
+| `update_current_status` | Insert trigger that updates the current row in the same transaction |
+| `idx_reading_ts` | Index for time ranges and retention |
 
----
+The legacy `temp` column stores a numeric value for any property. Interpret it as Celsius, percent or hPa according to `property`. The dashboard reads its live snapshot from memory. It can show newer data than `current_status`. On restart a saved value remains offline until the device reports again.
 
-## Database Location
+The collector groups readings over 250 ms and writes eligible streams in one transaction. `MQTT_SAVE_THROTTLE` defaults to 60 seconds per sensor and property. The next eligible message starts a new sample. A failed batch retains the latest pending value per stream. Recovery resumes writes without an unbounded queue.
 
-```
-{project_root}/sensors.db
-```
+One lock serializes access to a shared SQLite connection. WAL with `synchronous=NORMAL` allows SQLite to reuse space and reduces sync work. A power loss can lose recent commits. Keep backups off the Pi.
 
-Configured via `DB_NAME` environment variable (default: `sensors.db`).
+## Retention and inspection
 
----
+The service checks every ten minutes and cleans up once on or after the configured hour, including after a late boot. It retries failures. It deletes rows older than `DB_CLEANUP_DAYS` (30 by default) in batches of at most 2,000. The trigger-maintained status table survives retention. SQLite can reuse the freed pages without a scheduled full database rewrite.
 
-## Schema
-
-```mermaid
-erDiagram
-    reading {
-        INTEGER id PK "Auto-increment"
-        TEXT sensor "Sensor name"
-        TEXT property "Measurement type"
-        REAL temp "Value"
-        DATETIME ts "Timestamp (default: now)"
-    }
-
-    current_status {
-        TEXT sensor PK "Sensor name"
-        TEXT property PK "Measurement type"  
-        REAL temp "Latest value"
-        DATETIME ts "Last update time"
-    }
-
-    reading ||--o{ current_status : "triggers update"
+```sh
+sqlite3 -readonly sensors.db 'SELECT sensor, property, temp, ts FROM current_status ORDER BY sensor, property;'
+sqlite3 -readonly sensors.db 'SELECT MIN(ts), MAX(ts) FROM reading;'
+sqlite3 -readonly sensors.db 'PRAGMA quick_check;'
 ```
 
-### Tables
-
-#### `reading` - Historical Sensor Data
-
-Stores all sensor readings for historical analysis.
-
-| Column | Type | Constraints | Description |
-|--------|------|-------------|-------------|
-| `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT | Unique reading ID |
-| `sensor` | TEXT | NOT NULL | Sensor identifier (e.g., "bedroom") |
-| `property` | TEXT | NOT NULL | Measurement type (e.g., "temperature") |
-| `temp` | REAL | NOT NULL | Measured value |
-| `ts` | DATETIME | DEFAULT CURRENT_TIMESTAMP | Recording timestamp |
-
-#### `current_status` - Live Sensor Values
-
-Holds only the most recent reading per sensor/property combination.
-
-| Column | Type | Constraints | Description |
-|--------|------|-------------|-------------|
-| `sensor` | TEXT | PRIMARY KEY (composite) | Sensor identifier |
-| `property` | TEXT | PRIMARY KEY (composite) | Measurement type |
-| `temp` | REAL | NOT NULL | Current value |
-| `ts` | DATETIME | NOT NULL | Last update time |
-
----
-
-## Automatic Status Updates
-
-A trigger automatically maintains `current_status` when new readings are inserted:
-
-```mermaid
-sequenceDiagram
-    participant App as Application
-    participant Reading as reading table
-    participant Trigger as update_current_status
-    participant Status as current_status table
-
-    App->>Reading: INSERT reading
-    Reading->>Trigger: AFTER INSERT
-    Trigger->>Status: INSERT OR UPDATE
-    Note over Status: Uses ON CONFLICT<br/>to upsert
-```
-
-### Trigger Definition
-
-```sql
-CREATE TRIGGER update_current_status 
-AFTER INSERT ON reading
-BEGIN
-    INSERT INTO current_status (sensor, property, temp, ts) 
-    VALUES (NEW.sensor, NEW.property, NEW.temp, NEW.ts)
-    ON CONFLICT(sensor, property) 
-    DO UPDATE SET temp = excluded.temp, ts = excluded.ts;
-END
-```
-
-This ensures:
-- New sensor/property combinations are inserted
-- Existing combinations are updated with latest values
-- No manual current_status maintenance required
-
----
-
-## Write-Ahead Logging (WAL)
-
-WAL mode is enabled at database initialization:
-
-```sql
-PRAGMA journal_mode=WAL;
-```
-
-### Benefits
-
-| Feature | Benefit |
-|---------|---------|
-| **Concurrent reads** | Readers don't block writers |
-| **Better performance** | Especially for write-heavy workloads |
-| **Crash recovery** | Atomic commits with faster recovery |
-| **Reduced I/O** | Fewer fsync operations |
-
----
-
-## Data Flow
-
-```mermaid
-flowchart TB
-    subgraph Input["Data Sources"]
-        MQTT["MQTT Handler"]
-    end
-
-    subgraph Processing["Processing"]
-        THROTTLE{"Throttle Check<br/>(5 second window)"}
-    end
-
-    subgraph Storage["Database"]
-        READING["reading table"]
-        STATUS["current_status table"]
-        TRIGGER["Trigger"]
-    end
-
-    subgraph Output["Data Consumers"]
-        WS["WebSocket<br/>(real-time)"]
-        API["REST API<br/>(on-demand)"]
-    end
-
-    MQTT --> THROTTLE
-    THROTTLE -->|"Passed"| READING
-    READING --> TRIGGER
-    TRIGGER --> STATUS
-    STATUS --> WS & API
-
-    THROTTLE -->|"Skipped"| DROP["Dropped<br/>(rate limit)"]
-
-    style Storage fill:#fef3c7
-    style Processing fill:#dcfce7
-```
-
----
-
-## Throttling
-
-To prevent database bloat from high-frequency sensor updates, writes are throttled:
-
-| Setting | Default | Description |
-|---------|---------|-------------|
-| `MQTT_SAVE_THROTTLE` | 5 seconds | Minimum interval between saves per sensor/property |
-
-### Throttle Logic
-
-```mermaid
-flowchart LR
-    MSG["New Message"]
-    CHECK{"Time since<br/>last save?"}
-    
-    MSG --> CHECK
-    CHECK -->|">= 5 seconds"| SAVE["Save to DB<br/>Update timestamp"]
-    CHECK -->|"< 5 seconds"| SKIP["Skip save<br/>Update last_seen only"]
-```
-
-This means:
-- Sensor status tracking (online/offline) is always current
-- Database writes happen at most every 5 seconds per measurement
-- High-frequency sensor data doesn't overwhelm storage
-
----
-
-## Common Queries
-
-### Get Current Status (All Sensors)
-
-```sql
-SELECT sensor, property, temp, ts 
-FROM current_status 
-ORDER BY sensor, property;
-```
-
-Returns the latest reading for each sensor/property combination.
-
-### Save New Reading
-
-```sql
-INSERT INTO reading (sensor, property, temp) 
-VALUES (?, ?, ?);
-```
-
-The trigger automatically updates `current_status`.
-
-### Get Historical Readings (Example)
-
-```sql
-SELECT sensor, property, temp, ts 
-FROM reading 
-WHERE sensor = 'bedroom' 
-  AND ts >= datetime('now', '-24 hours')
-ORDER BY ts DESC;
-```
-
----
-
-## Example Data
-
-### reading table
-
-| id | sensor | property | temp | ts |
-|----|--------|----------|------|-----|
-| 1 | bedroom | temperature | 22.5 | 2024-12-24 10:00:00 |
-| 2 | balcony | temperature | 5.2 | 2024-12-24 10:00:05 |
-| 3 | balcony | humidity | 78.3 | 2024-12-24 10:00:05 |
-| 4 | balcony | pressure | 1013.2 | 2024-12-24 10:00:05 |
-| 5 | bedroom | temperature | 22.6 | 2024-12-24 10:05:00 |
-
-### current_status table
-
-| sensor | property | temp | ts |
-|--------|----------|------|-----|
-| balcony | humidity | 78.3 | 2024-12-24 10:00:05 |
-| balcony | pressure | 1013.2 | 2024-12-24 10:00:05 |
-| balcony | temperature | 5.2 | 2024-12-24 10:00:05 |
-| bedroom | temperature | 22.6 | 2024-12-24 10:05:00 |
-| livingroom | temperature | 21.8 | 2024-12-24 10:04:30 |
-
----
-
-## Database Maintenance
-
-### Size Management
-
-Over time, the `reading` table will grow. Consider periodic cleanup:
-
-```sql
--- Delete readings older than 30 days
-DELETE FROM reading 
-WHERE ts < datetime('now', '-30 days');
-
--- Reclaim disk space
-VACUUM;
-```
-
-### Backup
-
-```bash
-# Simple file copy (when server stopped)
-cp sensors.db sensors.db.backup
-
-# Or use SQLite backup API (while running)
-sqlite3 sensors.db ".backup sensors.db.backup"
-```
-
-### Monitoring
-
-```sql
--- Table sizes
-SELECT name, 
-       (SELECT COUNT(*) FROM reading) as reading_count,
-       (SELECT COUNT(*) FROM current_status) as status_count;
-
--- Database file size
--- (Check externally with ls -la sensors.db)
-```
-
----
-
-## Error Handling
-
-Database operations are wrapped in try/except blocks:
-
-| Error Type | Handling |
-|------------|----------|
-| Connection failed | Raise exception (startup failure) |
-| Write failed | Log error, continue operation |
-| Read failed | Log error, return empty list |
-
-```mermaid
-flowchart LR
-    OP["DB Operation"]
-    
-    OP -->|"Success"| RETURN["Return result"]
-    OP -->|"sqlite3.Error"| LOG["Log error"]
-    LOG --> FALLBACK["Return empty/raise"]
-```
-
+Diagnostics report the database and WAL size, the oldest sample and the latest retention run. An unchanged file size after deletion is normal.

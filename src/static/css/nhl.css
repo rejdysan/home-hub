@@ -1,0 +1,1418 @@
+.nhl-panel {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 18px 12px 18px;
+}
+
+/* --- Header: NHL shield, view title, rotation dots --- */
+.nhl-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+}
+
+.nhl-brand {
+    height: 2.85rem;
+    width: 3.25rem;
+    object-fit: cover;
+}
+
+.nhl-titles {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+}
+
+.nhl-title {
+    font-size: 0.85rem;
+    font-weight: 800;
+    letter-spacing: 2.5px;
+    text-transform: uppercase;
+    color: var(--text);
+}
+
+.nhl-sub {
+    font-size: 0.82rem;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nhl-dots {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+}
+
+.nhl-dots span {
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(148, 163, 184, 0.25);
+}
+
+.nhl-dots span.on {
+    width: 18px;
+    background: var(--panel-accent);
+}
+
+/* --- Body + view transitions (transform/opacity only for the Pi) --- */
+.nhl-body {
+    container-type: size;
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    overflow: hidden;
+}
+
+.nhl-view {
+    position: absolute;
+    inset: 0;
+}
+
+.nhl-empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    font-style: italic;
+    color: var(--text-dim);
+    opacity: 0.6;
+}
+
+/* --- Shared: logos, headshots, team-color stripes --- */
+.nhl-logo {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.nhl-logo-xs {
+    width: 18px;
+    height: 18px;
+}
+
+.nhl-logo-tbd {
+    display: inline-block;
+    border-radius: 50%;
+    border: 1.5px dashed var(--border-strong);
+}
+
+.nhl-shot {
+    --s: 40px;
+    width: var(--s);
+    height: var(--s);
+    flex-shrink: 0;
+    border-radius: 50%;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--tc1) 55%, #0b1020), #0b1020 78%);
+}
+
+.nhl-shot img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
+}
+
+.nhl-shot-xl {
+    --s: 100px;
+}
+
+.nhl-shot-sm {
+    --s: 28px;
+}
+
+/* Two-color team stripe on the left edge of a row */
+.nhl-gt::before,
+.nhl-st-row::before,
+.nhl-ld-row::before,
+.nhl-bt::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 3px;
+    bottom: 3px;
+    width: 3px;
+    border-radius: 2px;
+    background: linear-gradient(var(--tc1) 0 60%, var(--tc2) 60% 100%);
+}
+
+/* --- Scoreboard (last night / tonight) ---
+   NhlTile.renderGames sizes the grid rows so the cards always fill the body
+   (fewer games → bigger cards). Everything inside a card scales with the card
+   through container units: --u is ~1px on a 290×98 card and grows from there. */
+.nhl-games {
+    height: 100%;
+    display: grid;
+    grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+    grid-auto-rows: 92px;
+    gap: 10px;
+    align-content: center;
+}
+
+.nhl-game {
+    container-type: size;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 0 16px 0 10px;
+    border-radius: 14px;
+    background: var(--glass);
+    border: 1px solid var(--border);
+    overflow: hidden;
+}
+
+.nhl-game > * {
+    --u: min(1cqh, 0.5cqw);
+}
+
+.nhl-game-status {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--u) * 5);
+    margin-bottom: calc(var(--u) * 3);
+    font-size: calc(var(--u) * 9);
+    font-weight: 800;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--text-faint);
+}
+
+.nhl-game-future .nhl-game-status {
+    color: var(--text);
+}
+.nhl-game-live {
+    border-color: rgba(239, 68, 68, 0.45);
+}
+.nhl-game-live .nhl-game-status {
+    color: #fca5a5;
+}
+
+.nhl-live-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--danger);
+}
+
+.nhl-gt {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: calc(var(--u) * 9);
+    height: calc(var(--u) * 26);
+    padding-left: calc(var(--u) * 10);
+}
+
+.nhl-gt + .nhl-gt {
+    margin-top: calc(var(--u) * 3);
+}
+
+.nhl-gt .nhl-logo {
+    width: calc(var(--u) * 24);
+    height: calc(var(--u) * 24);
+}
+
+.nhl-gt-abbr {
+    width: calc(var(--u) * 40);
+    flex-shrink: 0;
+    font-size: calc(var(--u) * 14);
+    font-weight: 900;
+    letter-spacing: 0.5px;
+}
+
+.nhl-gt-name {
+    flex: 1;
+    min-width: 0;
+    font-size: calc(var(--u) * 11.5);
+    font-weight: 600;
+    color: var(--text-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nhl-gt-score {
+    font-size: calc(var(--u) * 20);
+    font-weight: 900;
+    text-align: right;
+}
+
+.nhl-gt-score small {
+    font-size: calc(var(--u) * 11);
+    font-weight: 700;
+    color: var(--text-dim);
+}
+
+.nhl-gt.lose {
+    opacity: 0.5;
+}
+
+.nhl-gt.win .nhl-gt-score {
+    color: #fff;
+}
+
+.nhl-game-meta {
+    margin-top: calc(var(--u) * 4);
+    min-height: calc(var(--u) * 11);
+    font-size: calc(var(--u) * 9);
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    color: var(--text-faint);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Wide "versus" rows for 1-3 games: away | status | home, scaled the same way
+   (--u is ~1.35px on a 898×135 row) */
+.nhl-vs {
+    container-type: size;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    background: var(--glass);
+    overflow: hidden;
+}
+
+.nhl-vs > * {
+    --u: min(1cqh, 0.2cqw);
+}
+
+.nhl-vs-team {
+    position: relative;
+    height: 100%;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: calc(var(--u) * 10);
+    padding: 0 calc(var(--u) * 10) 0 calc(var(--u) * 16);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--tc1) 26%, transparent), transparent 85%);
+}
+
+.nhl-vs-team.home {
+    flex-direction: row-reverse;
+    padding: 0 calc(var(--u) * 16) 0 calc(var(--u) * 10);
+    text-align: right;
+    background: linear-gradient(270deg, color-mix(in srgb, var(--tc1) 26%, transparent), transparent 85%);
+}
+
+.nhl-vs-team::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 4px;
+    background: linear-gradient(var(--tc1) 0 60%, var(--tc2) 60% 100%);
+}
+
+.nhl-vs-team.home::before {
+    left: auto;
+    right: 0;
+}
+
+.nhl-vs-team .nhl-logo {
+    width: calc(var(--u) * 54);
+    height: calc(var(--u) * 54);
+}
+
+.nhl-vs-names {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+}
+
+.nhl-vs-names b {
+    font-size: calc(var(--u) * 19);
+    font-weight: 900;
+    letter-spacing: 0.5px;
+}
+
+.nhl-vs-names small {
+    font-size: calc(var(--u) * 9.5);
+    font-weight: 600;
+    color: var(--text-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nhl-vs-score {
+    font-size: calc(var(--u) * 32);
+    font-weight: 900;
+    line-height: 1;
+}
+
+/* Upcoming games: W-L-OT record instead of a score */
+.nhl-vs-rec {
+    font-size: calc(var(--u) * 16);
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    color: var(--text-dim);
+}
+
+.nhl-vs-team.lose {
+    opacity: 0.5;
+}
+
+.nhl-vs-team.win .nhl-vs-score {
+    color: #fff;
+}
+
+.nhl-vs-mid {
+    max-width: calc(var(--u) * 105);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(var(--u) * 5);
+    padding: 0 calc(var(--u) * 10);
+    text-align: center;
+}
+
+.nhl-vs-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: calc(var(--u) * 3) calc(var(--u) * 9);
+    border-radius: 999px;
+    font-size: calc(var(--u) * 9);
+    font-weight: 900;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--text-dim);
+    background: rgba(148, 163, 184, 0.1);
+    border: 1px solid var(--border);
+}
+
+.nhl-vs.nhl-game-future .nhl-vs-status {
+    font-size: calc(var(--u) * 16);
+    letter-spacing: 1.5px;
+    color: var(--text);
+}
+
+.nhl-vs.nhl-game-live .nhl-vs-status {
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.45);
+}
+
+.nhl-vs-meta {
+    font-size: calc(var(--u) * 8.5);
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--text-faint);
+}
+
+/* --- Standings (one table per division) --- */
+.nhl-standings {
+    height: 100%;
+    display: grid;
+    grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+    gap: 18px;
+}
+
+.nhl-div {
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.nhl-div-title {
+    padding-left: 2px;
+    font-size: 0.82rem;
+    font-weight: 900;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+}
+
+.nhl-st-row {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 16px 32px minmax(0, 1fr) 24px 24px 24px 24px 34px 44px 30px;
+    align-items: center;
+    gap: 4px;
+    padding: 0 8px 0 11px;
+    border-radius: 10px;
+    font-size: 0.92rem;
+    font-weight: 700;
+    text-align: center;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--tc1) 20%, transparent), transparent 55%);
+}
+
+.nhl-st-row .nhl-logo {
+    width: 32px;
+    height: 32px;
+}
+
+.nhl-st-head {
+    flex: 0 0 18px;
+    background: none;
+    font-size: 0.82rem;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: var(--text-faint);
+}
+
+.nhl-st-head::before {
+    display: none;
+}
+
+.nhl-st-rank {
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: var(--text-faint);
+}
+
+.nhl-st-team {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    line-height: 1.1;
+    text-align: left;
+    font-size: 1rem;
+    font-weight: 800;
+}
+
+.nhl-st-line {
+    max-width: 100%;
+    display: flex;
+    align-items: baseline;
+}
+
+/* Long names ellipsize; the WC chip and clinch mark always stay visible */
+.nhl-st-name {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nhl-st-head .nhl-st-team {
+    font-size: 0.82rem;
+}
+
+.nhl-st-pts {
+    font-size: 1.1rem;
+    font-weight: 900;
+    color: #fff;
+}
+
+.nhl-st-head .nhl-st-pts {
+    font-size: 0.82rem;
+    color: var(--text-faint);
+}
+
+.nhl-c-l10 {
+    font-size: 0.82rem;
+    color: var(--text-dim);
+}
+.nhl-stk-w {
+    color: #4ade80;
+}
+.nhl-stk-l {
+    color: #f87171;
+}
+.nhl-stk-ot {
+    color: #fbbf24;
+}
+
+/* Dashed playoff line under the 3rd team of each division */
+.nhl-cutline {
+    margin-bottom: 7px;
+}
+
+.nhl-cutline::after {
+    content: '';
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    bottom: -5px;
+    border-bottom: 1px dashed rgba(148, 163, 184, 0.4);
+}
+
+.nhl-wc {
+    flex-shrink: 0;
+    margin-top: 3px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-style: normal;
+    font-size: 0.82rem;
+    font-weight: 900;
+    letter-spacing: 0.5px;
+    vertical-align: middle;
+    color: #7dd3fc;
+    background: rgba(56, 189, 248, 0.14);
+}
+
+.nhl-wc.chase {
+    color: var(--text-faint);
+    background: rgba(148, 163, 184, 0.1);
+}
+
+.nhl-clinch {
+    margin-right: 3px;
+    font-size: 0.82rem;
+    font-weight: 900;
+    color: #f5c542;
+}
+
+/* --- Leader boards (3 columns: featured #1 + ranks 2-5) --- */
+.nhl-leaders {
+    height: 100%;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 14px;
+}
+
+.nhl-ld-col {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.nhl-ld-label {
+    text-align: center;
+    font-size: 0.82rem;
+    font-weight: 900;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+}
+
+.nhl-ld-top {
+    position: relative;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 14px;
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    background:
+        radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--tc1) 32%, transparent), transparent 70%),
+        var(--glass);
+}
+
+.nhl-ld-top-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    line-height: 1.15;
+}
+
+.nhl-ld-first {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--text-dim);
+}
+
+.nhl-ld-last {
+    max-width: 100%;
+    font-size: 1.3rem;
+    font-weight: 900;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nhl-ld-team {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 3px;
+    font-size: 0.82rem;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    color: var(--text-dim);
+}
+
+.nhl-ld-top-val {
+    margin-top: 4px;
+    font-size: 2.8rem;
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -1px;
+    color: #fff;
+}
+
+.nhl-ld-list {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    overflow: hidden;
+}
+
+.nhl-ld-row {
+    position: relative;
+    flex: 1 0 34px;
+    display: grid;
+    grid-template-columns: 14px 28px 20px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 9px;
+    padding: 0 12px 0 11px;
+    border-radius: 10px;
+    font-size: 0.92rem;
+    font-weight: 700;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--tc1) 18%, transparent), transparent 60%);
+}
+
+.nhl-ld-rank {
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: var(--text-faint);
+}
+
+.nhl-ld-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nhl-ld-team .nhl-logo-xs,
+.nhl-ld-row .nhl-logo-xs {
+    width: 20px;
+    height: 20px;
+}
+
+.nhl-ld-val {
+    font-size: 1.05rem;
+    font-weight: 900;
+}
+
+/* Narrow tile (day mode shares the row with the calendar and the photo tile):
+   smaller featured headshot and no team logo in the rank rows (their team
+   color stripe stays), so player names keep their room. */
+.nhl-ld-col {
+    container-type: inline-size;
+}
+
+@container (max-width: 240px) {
+    .nhl-ld-top {
+        gap: 10px;
+        padding: 10px;
+    }
+
+    .nhl-ld-top .nhl-shot-xl {
+        --s: 64px;
+    }
+    .nhl-ld-last {
+        font-size: 1rem;
+    }
+    .nhl-ld-top-val {
+        font-size: 2.2rem;
+    }
+
+    .nhl-ld-row {
+        grid-template-columns: 14px 28px minmax(0, 1fr) auto;
+        gap: 6px;
+        padding: 0 8px 0 9px;
+        font-size: 0.86rem;
+    }
+
+    .nhl-ld-row > .nhl-logo-xs {
+        display: none;
+    }
+}
+
+/* --- Playoff bracket ("spider"): East | Final | West, narrowing by stage --- */
+.nhl-bracket {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.nhl-bconf {
+    display: flex;
+    justify-content: space-between;
+    padding: 0 4px;
+    font-size: 0.82rem;
+    font-weight: 900;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--text-faint);
+}
+
+/* One flat row of columns: East R1 → … → Final → … → West R1. Each column is a
+   size container and the cards inside scale with it (--u ≈ 1px at the design
+   size), so the bracket fits any tile width without text spilling out. The
+   round being played gets the wide columns; later rounds are compact. */
+.nhl-btree {
+    --gap: 12px;
+    --bline: rgba(148, 163, 184, 0.32);
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    gap: var(--gap);
+}
+
+.nhl-bside {
+    display: contents;
+}
+
+.nhl-bcol,
+.nhl-bcenter {
+    container-type: size;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.nhl-bcol.cur {
+    flex: 2;
+}
+.nhl-bracket-stage-3 .nhl-bcenter {
+    flex: 0.6;
+}
+
+.nhl-bcol-label {
+    height: 1.35em;
+    flex-shrink: 0;
+    text-align: center;
+    font-size: 0.82rem;
+    font-weight: 900;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    color: var(--text-faint);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nhl-bcol.cur .nhl-bcol-label {
+    color: var(--text-dim);
+}
+.nhl-bcenter .nhl-bcol-label {
+    color: var(--panel-accent);
+}
+
+.nhl-bcol-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+/* Equal-height cards + space-around put each pair's centers at 25% / 75%,
+   which is exactly where the next round's card sits — so the lines meet. */
+.nhl-bpair {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+}
+
+.nhl-bsingle {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.nhl-bpair::after,
+.nhl-bpair::before,
+.nhl-bside .nhl-bsingle::after {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+}
+
+/* East: lines run to the right */
+.nhl-bside-east .nhl-bpair::after {
+    top: 25%;
+    bottom: 25%;
+    right: calc(var(--gap) / -2);
+    width: calc(var(--gap) / 2);
+    border: 1.5px solid var(--bline);
+    border-left: 0;
+    border-radius: 0 6px 6px 0;
+}
+
+.nhl-bside-east .nhl-bpair::before {
+    top: 50%;
+    right: calc(var(--gap) * -1);
+    width: calc(var(--gap) / 2);
+    border-top: 1.5px solid var(--bline);
+}
+
+.nhl-bside-east .nhl-bsingle::after {
+    top: 50%;
+    right: calc(var(--gap) * -1);
+    width: var(--gap);
+    border-top: 1.5px solid var(--bline);
+}
+
+/* West: mirrored, lines run to the left */
+.nhl-bside-west .nhl-bpair::after {
+    top: 25%;
+    bottom: 25%;
+    left: calc(var(--gap) / -2);
+    width: calc(var(--gap) / 2);
+    border: 1.5px solid var(--bline);
+    border-right: 0;
+    border-radius: 6px 0 0 6px;
+}
+
+.nhl-bside-west .nhl-bpair::before {
+    top: 50%;
+    left: calc(var(--gap) * -1);
+    width: calc(var(--gap) / 2);
+    border-top: 1.5px solid var(--bline);
+}
+
+.nhl-bside-west .nhl-bsingle::after {
+    top: 50%;
+    left: calc(var(--gap) * -1);
+    width: var(--gap);
+    border-top: 1.5px solid var(--bline);
+}
+
+/* Series card. --u comes from the column (cqw = its width, cqh = its height):
+   the width term keeps a row on one line, the height term keeps the column's
+   cards from outgrowing it. The other variables are sizes in --u. */
+.nhl-bs {
+    --row-h: 22;
+    --logo: 18;
+    --abbr-fs: 11;
+    --name-fs: 11;
+    --seed-fs: 8;
+    --wins-fs: 13;
+    --note-fs: 9;
+    --pad: 4;
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--u) * 2);
+    padding: calc(var(--u) * var(--pad));
+    border-radius: calc(var(--u) * 10);
+    background: var(--card-solid);
+    border: 1px solid var(--border);
+}
+
+.nhl-bs.active {
+    border-color: color-mix(in srgb, var(--panel-accent) 45%, transparent);
+}
+
+/* Round 1: 16 teams — logo, abbreviation, wins (+ seed when the column is wide) */
+.nhl-bs-sm {
+    --u: min(1.04cqw, 0.34cqh);
+}
+
+/* Round 2: 8 teams */
+.nhl-bs-lg {
+    --u: min(0.645cqw, 0.32cqh);
+    --row-h: 44;
+    --logo: 34;
+    --abbr-fs: 16;
+    --wins-fs: 24;
+    --pad: 6;
+    gap: calc(var(--u) * 4);
+    border-radius: calc(var(--u) * 14);
+}
+
+/* Conference finals: 4 teams — adds the full team name */
+.nhl-bs-xl {
+    --u: min(0.37cqw, 0.37cqh);
+    --row-h: 80;
+    --logo: 64;
+    --abbr-fs: 21;
+    --name-fs: 13;
+    --seed-fs: 10;
+    --wins-fs: 40;
+    --note-fs: 12;
+    --pad: 10;
+    gap: calc(var(--u) * 8);
+    border-radius: calc(var(--u) * 18);
+}
+
+/* Later rounds: compact, logos + wins only */
+.nhl-bs-next {
+    --u: min(2.08cqw, 0.3cqh);
+    --row-h: 20;
+    --logo: 15;
+    --wins-fs: 12;
+    --pad: 3;
+    border-radius: calc(var(--u) * 8);
+}
+
+.nhl-bnote {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: calc(var(--u) * 5);
+    padding: calc(var(--u) * 3) calc(var(--u) * 4) calc(var(--u) * 1);
+    font-size: calc(var(--u) * var(--note-fs));
+    font-weight: 800;
+    letter-spacing: 0.2px;
+    color: var(--text-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nhl-bt {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: calc(var(--u) * 6);
+    height: calc(var(--u) * var(--row-h));
+    min-width: 0;
+    overflow: hidden;
+    padding: 0 calc(var(--u) * 7) 0 calc(var(--u) * 9);
+    border-radius: calc(var(--u) * 7);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--tc1) 22%, transparent), transparent 75%);
+}
+
+.nhl-bs-next .nhl-bt {
+    gap: calc(var(--u) * 4);
+    padding: 0 calc(var(--u) * 5) 0 calc(var(--u) * 7);
+}
+
+.nhl-bt .nhl-logo {
+    width: calc(var(--u) * var(--logo));
+    height: calc(var(--u) * var(--logo));
+}
+
+.nhl-bt-abbr {
+    font-size: calc(var(--u) * var(--abbr-fs));
+    font-weight: 900;
+    letter-spacing: 0.4px;
+    white-space: nowrap;
+}
+
+.nhl-bt-name {
+    min-width: 0;
+    font-size: calc(var(--u) * var(--name-fs));
+    font-weight: 700;
+    color: var(--text-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nhl-bt-seed {
+    font-size: calc(var(--u) * var(--seed-fs));
+    font-weight: 800;
+    color: var(--text-faint);
+}
+
+.nhl-bt-wins {
+    margin-left: auto;
+    min-width: calc(var(--u) * 8);
+    text-align: right;
+    font-size: calc(var(--u) * var(--wins-fs));
+    font-weight: 900;
+    line-height: 1;
+}
+
+/* What each card size shows */
+.nhl-bs-sm .nhl-bt-name,
+.nhl-bs-sm .nhl-bt-seed,
+.nhl-bs-lg .nhl-bt-name,
+.nhl-bs-next .nhl-bt-abbr,
+.nhl-bs-next .nhl-bt-name,
+.nhl-bs-next .nhl-bt-seed {
+    display: none;
+}
+
+@container (min-width: 170px) {
+    .nhl-bs-sm .nhl-bt-seed {
+        display: inline;
+    }
+}
+
+/* xl rows: logo | abbreviation + seed over the full name | wins */
+.nhl-bs-xl .nhl-bt {
+    display: grid;
+    grid-template-columns: calc(var(--u) * var(--logo)) auto minmax(0, 1fr) auto;
+    grid-template-rows: 1fr 1fr;
+    column-gap: 0;
+    padding: 0 calc(var(--u) * 12) 0 calc(var(--u) * 14);
+}
+
+.nhl-bs-xl .nhl-bt .nhl-logo {
+    grid-column: 1;
+    grid-row: 1 / 3;
+}
+.nhl-bs-xl .nhl-bt-abbr {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: end;
+    margin-left: calc(var(--u) * 12);
+}
+.nhl-bs-xl .nhl-bt-seed {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: end;
+    margin: 0 0 calc(var(--u) * 3) calc(var(--u) * 6);
+}
+.nhl-bs-xl .nhl-bt-name {
+    grid-column: 2 / 4;
+    grid-row: 2;
+    align-self: start;
+    margin-left: calc(var(--u) * 12);
+}
+.nhl-bs-xl .nhl-bt-wins {
+    grid-column: 4;
+    grid-row: 1 / 3;
+    align-self: center;
+    margin-left: calc(var(--u) * 12);
+}
+.nhl-bs-xl .nhl-bt-tbd .nhl-bt-abbr {
+    grid-row: 1 / 3;
+    align-self: center;
+}
+
+.nhl-bt.win .nhl-bt-wins {
+    color: #f5c542;
+}
+
+.nhl-bt.out {
+    opacity: 0.38;
+}
+
+.nhl-bt-tbd {
+    background: none;
+    color: var(--text-faint);
+}
+
+.nhl-bt-tbd::before {
+    display: none;
+}
+
+/* --- Stanley Cup Final / Champion: only the two finalists, big --- */
+.nhl-final {
+    container-type: size;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+/* Logos and the series score scale with the tile (--u = 1px on a 700×425 body) */
+.nhl-final > * {
+    --u: min(0.143cqw, 0.235cqh);
+}
+.nhl-final > * + * {
+    margin-top: calc(var(--u) * 18);
+}
+
+.nhl-fmatch {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: calc(var(--u) * 12);
+}
+
+.nhl-fteam {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+
+.nhl-flogo {
+    width: calc(var(--u) * 196);
+    height: calc(var(--u) * 196);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: radial-gradient(circle, color-mix(in srgb, var(--tc1) 38%, transparent), transparent 70%);
+}
+
+.nhl-flogo .nhl-logo {
+    width: calc(var(--u) * 156);
+    height: calc(var(--u) * 156);
+}
+
+.nhl-fname {
+    max-width: 100%;
+    font-size: calc(var(--u) * 22);
+    font-weight: 900;
+    letter-spacing: -0.3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nhl-fseed {
+    font-size: 0.82rem;
+    font-weight: 800;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+}
+
+.nhl-fscore {
+    display: flex;
+    align-items: baseline;
+    gap: calc(var(--u) * 10);
+}
+
+.nhl-fscore b {
+    font-size: calc(var(--u) * 102);
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: calc(var(--u) * -3);
+    background: linear-gradient(180deg, #ffffff 25%, #b9c6da 110%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.nhl-fscore i {
+    font-style: normal;
+    font-size: calc(var(--u) * 58);
+    font-weight: 800;
+    color: var(--text-faint);
+}
+
+.nhl-fstatus-row {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+
+.nhl-fstatus {
+    font-size: 0.82rem;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+}
+
+.nhl-fnext {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    background: var(--glass);
+    border: 1px solid var(--border);
+}
+
+.nhl-fnext.live {
+    color: #fecaca;
+    border-color: rgba(239, 68, 68, 0.5);
+}
+
+.nhl-cup-tag {
+    padding: 6px 16px;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 900;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #1a1405;
+    background: linear-gradient(90deg, #f5c542, #ffe08a);
+}
+
+.nhl-fteam.champ .nhl-flogo {
+}
+
+.nhl-fteam.champ .nhl-fname {
+    color: #f5c542;
+}
+
+.nhl-fteam.out {
+    opacity: 0.45;
+}
+.nhl-panel {
+    padding: var(--pad);
+    gap: 0.75rem;
+}
+.nhl-header {
+    gap: 0.85rem;
+}
+.nhl-title {
+    font-size: 1.16rem;
+    letter-spacing: 0;
+    text-transform: none;
+    font-weight: 650;
+}
+.nhl-sub {
+    min-height: 1.2em;
+    letter-spacing: 0.03em;
+    text-transform: none;
+    font-weight: 500;
+    margin-top: 0.18rem;
+}
+.nhl-view {
+    animation: appear 0.24s ease-out;
+}
+.nhl-playoffs {
+    --panel-accent: var(--warning);
+}
+.nhl-st-row {
+    min-height: 0;
+}
+.nhl-ld-top {
+    height: min(105px, 13vh);
+    padding: 0.45rem 0.8rem;
+}
+.nhl-ld-top .nhl-shot-xl {
+    --s: min(5rem, 10vh);
+}
+.nhl-ld-top-val {
+    font-size: 1.65rem;
+}
+.nhl-ld-last {
+    font-size: 1.08rem;
+}
+.nhl-ld-top-info {
+    line-height: 1;
+}
+.nhl-ld-row {
+    flex-basis: 30px;
+}
+.nhl-live-dot {
+    background: var(--danger);
+}
+
+/* Keep each view within its tile when the display or the grid changes. */
+.nhl-div {
+    container-type: inline-size;
+}
+.nhl-st-row {
+    grid-template-columns: 5% 8% minmax(0, 1fr) repeat(4, 6%) 9% 12% 9%;
+    font-size: min(0.92rem, 3.8cqw);
+    gap: 0.75cqw;
+    line-height: 1.08;
+}
+.nhl-st-row .nhl-logo {
+    width: 100%;
+    height: min(8cqw, 100%);
+    min-height: 0;
+}
+.nhl-st-row .nhl-st-team {
+    font-size: 1em;
+}
+.nhl-st-row .nhl-st-pts {
+    font-size: 1.03em;
+}
+.nhl-st-row :is(.nhl-c-l10, .nhl-st-rank) {
+    font-size: 0.87em;
+}
+.nhl-st-head {
+    flex-basis: 1.3em;
+    font-size: min(0.78rem, 3cqw);
+    letter-spacing: 0;
+}
+.nhl-st-team {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+}
+.nhl-wc {
+    font-size: 0.7em;
+    margin: 0 0 0 3px;
+    padding: 1px 3px;
+}
+.nhl-ld-label {
+    white-space: nowrap;
+    letter-spacing: 0.07em;
+    font-size: min(0.82rem, 9cqw);
+}
+.nhl-ld-top {
+    height: min(8rem, 28cqh);
+}
+.nhl-ld-first,
+.nhl-ld-team {
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.nhl-ld-row {
+    flex-basis: max(28px, 1.65rem);
+}
+@container (max-width:205px) {
+    .nhl-ld-top .nhl-shot,
+    .nhl-ld-row .nhl-shot {
+        display: none;
+    }
+    .nhl-ld-top {
+        padding: 0.4rem 0.55rem;
+    }
+    .nhl-ld-top-info {
+        align-items: center;
+    }
+    .nhl-ld-row {
+        grid-template-columns: 1rem minmax(0, 1fr) auto;
+        gap: 0.22rem;
+        padding: 0 0.4rem;
+    }
+}
+@container (max-height:265px) {
+    .nhl-div-title,
+    .nhl-ld-first {
+        display: none;
+    }
+    .nhl-ld-top {
+        height: 73px;
+    }
+    .nhl-ld-top-val {
+        font-size: 1.3rem;
+    }
+    .nhl-ld-team {
+        font-size: 0.8rem;
+        margin: 0;
+    }
+}
+@container (max-width:490px) {
+    .nhl-leaders {
+        gap: 0.45rem;
+    }
+    .nhl-bcol-label {
+        letter-spacing: 0;
+        font-size: 0.67rem;
+    }
+    .nhl-wc {
+        display: none;
+    }
+}

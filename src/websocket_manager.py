@@ -1,69 +1,96 @@
+"""Each client has one sender and one pending update per topic."""
+
 import asyncio
 import json
-from typing import Set
-from fastapi import WebSocket, WebSocketException, status
-from src.logger import logger
+from contextlib import suppress
+
+from anyio import CancelScope
+from starlette.websockets import WebSocketDisconnect
+
+
+class Outbox:
+    def __init__(self):
+        self.pending = {}
+        self.ready = asyncio.Event()
+
+    def put(self, topic, payload):
+        if topic == "sensors":
+            delta = self.pending.setdefault(topic, {})
+            for item in payload:
+                delta[item["sensor"], item["prop"]] = item
+        else:
+            self.pending[topic] = payload
+        self.ready.set()
+
+    async def next(self):
+        try:
+            await asyncio.wait_for(self.ready.wait(), 30)
+        except TimeoutError:
+            return '{"type":"heartbeat"}'
+        topic = next(iter(self.pending))
+        payload = self.pending.pop(topic)
+        if not self.pending:
+            self.ready.clear()
+        if topic == "sensors":
+            return json.dumps({"type": topic, "data": list(payload.values())}, allow_nan=False)
+        return payload
+
 
 class WebSocketManager:
-    # Maximum concurrent WebSocket connections for Raspberry Pi resource management
     MAX_CONNECTIONS = 10
 
     def __init__(self):
-        self.active_connections: Set[WebSocket] = set()
-        self._lock = asyncio.Lock()  # Protect concurrent access to active_connections
+        self.clients = {}
 
-    async def connect(self, websocket: WebSocket):
-        """
-        Accept and store a new WebSocket connection.
-
-        Raises:
-            WebSocketException: If maximum connection limit is reached
-        """
-        async with self._lock:
-            # Check connection limit
-            if len(self.active_connections) >= self.MAX_CONNECTIONS:
-                logger.warning(f"⚠️ Max WebSocket connections ({self.MAX_CONNECTIONS}) reached, rejecting new connection")
-                await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Maximum connections reached")
-                raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION, reason="Maximum connections reached")
-
-            await websocket.accept()
-            self.active_connections.add(websocket)
-            client_info = f"{websocket.client.host}:{websocket.client.port}" if websocket.client else "unknown"
-            logger.info(f"🔌 Dashboard connected: {client_info} (Total: {len(self.active_connections)}/{self.MAX_CONNECTIONS})")
-
-    def disconnect(self, websocket: WebSocket):
-        """Remove a WebSocket connection. Note: This is sync to allow cleanup in exception handlers."""
-        self.active_connections.discard(websocket)
-        logger.info(f"🔌 Dashboard disconnected (Total: {len(self.active_connections)}/{self.MAX_CONNECTIONS})")
-
-    async def broadcast(self, data: dict):
-        """
-        Send data to all connected clients.
-
-        Performance optimization: Serialize JSON once instead of per-client.
-        """
-        if not self.active_connections:
+    def publish(self, topic, data):
+        if not self.clients:
             return
+        payload = (
+            data
+            if topic == "sensors"
+            else json.dumps({"type": topic, "data": data}, allow_nan=False, separators=(",", ":"))
+        )
+        for queue in self.clients.values():
+            queue.put(topic, payload)
 
-        # Serialize JSON once (optimization for Raspberry Pi)
-        json_data = json.dumps(data)
+    async def serve(self, ws, snapshot):
+        if len(self.clients) >= self.MAX_CONNECTIONS:
+            await ws.close(code=1008)
+            return
+        queue = self.clients[ws] = Outbox()
+        tasks = []
+        try:
+            await ws.accept()
+            # Capture state and clear pre-snapshot updates without yielding.
+            queue.pending.clear()
+            queue.ready.clear()
+            initial = snapshot()
+            await asyncio.wait_for(ws.send_json(initial), 5)
 
-        # Get snapshot of connections under lock
-        async with self._lock:
-            connections = list(self.active_connections)
+            async def send():
+                while True:
+                    message = await queue.next()
+                    await asyncio.wait_for(ws.send_text(message), 5)
 
-        # Broadcast outside lock to avoid blocking new connections
-        disconnected = []
-        for connection in connections:
-            try:
-                await connection.send_text(json_data)
-            except Exception as e:
-                logger.warning(f"Failed to send to client: {e}")
-                disconnected.append(connection)
+            async def receive():
+                while True:
+                    await ws.receive_text()
 
-        # Clean up failed connections
-        for conn in disconnected:
-            self.disconnect(conn)
+            tasks = [asyncio.create_task(send()), asyncio.create_task(receive())]
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                task.result()
+        except (WebSocketDisconnect, TimeoutError, OSError):
+            pass
+        finally:
+            self.clients.pop(ws, None)
+            for task in tasks:
+                task.cancel()
+            # Finish sender cleanup even if the ASGI request scope is cancelled.
+            with CancelScope(shield=True):
+                await asyncio.gather(*tasks, return_exceptions=True)
+                with suppress(RuntimeError, OSError, TimeoutError, WebSocketDisconnect):
+                    await asyncio.wait_for(ws.close(), 1)
 
-# Global manager instance
+
 manager = WebSocketManager()

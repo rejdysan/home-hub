@@ -1,41 +1,20 @@
-/**
- * Photo tile: random photos from the family library (day mode, between the
- * calendar and the NHL tile).
- *
- * Smooth changes come from three things:
- *   1. The backend serves display-sized copies (long edge <= PHOTOS_MAX_EDGE,
- *      a few hundred KB from the Pi's disk), never the multi-MB originals.
- *   2. The next photo is loaded into the hidden layer and fully decoded
- *      (img.decode()) long before it is shown, so a change never waits on
- *      the network or on decoding.
- *   3. The change is a compositor-only crossfade: the new photo fades in on
- *      top while the old one stays fully opaque underneath (no dip to dark
- *      halfway), and photos that fill the tile drift slowly (Ken Burns,
- *      transform only).
- *
- * Photos that roughly match the tile's shape fill it (light crop); others
- * (portraits, panoramas) are shown whole over a blurred copy of themselves.
- *
- * Photos come from GET /api/photos/next, a server-side shuffle (every photo
- * once before any repeats). Rotation pauses while the tile is hidden.
- */
-
-const PhotoTile = {
-    rotateMs: 20000,
-    FADE_MS: 1600,
+export const PhotoTile = {
+    rotateMs: 50000,
+    FADE_MS: 550,
     MIN_ROTATE_MS: 5000,
     RETRY_MS: 5000,
     // Fill the tile when photo and tile aspect ratios are within this factor; otherwise show it whole
     COVER_MAX_RATIO: 1.3,
 
-    apiBase: '',
+    active: false,
+    failures: 0,
     rect: null,
     stage: null,
     layers: [],
-    front: -1,          // index of the visible layer, -1 before the first photo
-    prepared: null,     // photo loaded + decoded in the back layer, waiting for its turn
+    front: -1, // index of the visible layer, -1 before the first photo
+    prepared: null, // photo loaded + decoded in the back layer, waiting for its turn
     preparing: false,
-    wantShow: false,    // show the next photo as soon as it is ready
+    wantShow: false, // show the next photo as soon as it is ready
     timer: null,
     settleTimer: null,
 
@@ -43,31 +22,25 @@ const PhotoTile = {
     // Lifecycle
     // ------------------------------------------------------------------
 
-    init(rotateMs) {
-        this.apiBase = `http://${window.location.hostname}:${DefaultConfig.API_PORT}`;
-        this.rect = document.getElementById(ElementId.PHOTOS_RECT);
-        this.stage = document.getElementById(ElementId.PHOTO_STAGE);
-        if (!this.rect || !this.stage) return;
+    start(ms) {
+        this.rotateMs = Math.max(this.MIN_ROTATE_MS, ms);
+        if (this.active) {
+            if (this.front >= 0) this.schedule(this.rotateMs);
+            return;
+        }
+        this.rect = document.getElementById('photos-rect');
+        this.stage = document.getElementById('photo-stage');
         this.layers = Array.from(this.stage.querySelectorAll('.photo-layer'));
-        if (rotateMs > 0) this.rotateMs = Math.max(rotateMs, this.MIN_ROTATE_MS);
-        this.applyTiming();
-        this.prepare();
-        this.schedule(this.RETRY_MS);
+        this.active = true;
+        this.onShow();
     },
 
-    setRotateInterval(ms) {
-        if (!(ms > 0)) return;
-        ms = Math.max(ms, this.MIN_ROTATE_MS);
-        if (ms === this.rotateMs) return;
-        this.rotateMs = ms;
-        this.applyTiming();
-        if (this.front >= 0) this.schedule(this.rotateMs);
-    },
-
-    applyTiming() {
-        this.stage.style.setProperty('--photo-fade', `${this.FADE_MS}ms`);
-        // Drift lasts until the photo has fully faded out again
-        this.stage.style.setProperty('--photo-drift', `${this.rotateMs + 2 * this.FADE_MS}ms`);
+    hide() {
+        this.active = false;
+        this.wantShow = false;
+        clearTimeout(this.timer);
+        clearTimeout(this.settleTimer);
+        this.controller?.abort();
     },
 
     /** Called by kiosk.js when the tile becomes visible (day mode starts). */
@@ -80,11 +53,12 @@ const PhotoTile = {
     },
 
     isVisible() {
-        return !!(this.rect && this.rect.offsetParent !== null);
+        return !!(this.active && !document.hidden);
     },
 
     schedule(ms) {
         clearTimeout(this.timer);
+        if (!this.active) return;
         this.timer = setTimeout(() => this.tick(), ms);
     },
 
@@ -110,32 +84,44 @@ const PhotoTile = {
 
     /** Fetch the next photo and load + decode it into the hidden layer. */
     async prepare() {
-        if (this.preparing || this.prepared || !this.layers.length) return;
+        if (!this.active || this.preparing || this.prepared || !this.layers.length) return;
         this.preparing = true;
+        const controller = (this.controller = new AbortController());
+        const timeout = setTimeout(() => controller.abort(), 12000);
         try {
-            const res = await fetch(this.apiBase + ApiEndpoint.PHOTOS_NEXT, { cache: 'no-store' });
+            const res = await fetch('/api/photos/next', { cache: 'no-store', signal: controller.signal });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
             if (!data.photo) {
-                this.showStatus(data);
+                this.retry(data);
                 return;
             }
             await this.load(this.layers[this.backIndex()], data.photo);
+            this.failures = 0;
             this.prepared = data.photo;
         } catch (err) {
-            console.warn('🖼️ Photo tile: loading the next photo failed:', err);
-            if (this.front < 0) this.showStatus(null);
+            if (!controller.signal.aborted) console.warn('Photo unavailable', err);
+            if (this.active) this.retry(null);
         } finally {
+            clearTimeout(timeout);
             this.preparing = false;
         }
         if (this.prepared && this.wantShow && this.isVisible()) this.showPrepared();
     },
 
+    retry(data) {
+        this.showStatus(data);
+        const delay = data?.pending
+            ? 10000
+            : Math.min(300000, this.RETRY_MS * 2 ** Math.min(6, ++this.failures));
+        this.schedule(delay);
+    },
+
     async load(layer, photo) {
         const img = layer.querySelector('.photo-img');
         const backdrop = layer.querySelector('.photo-backdrop');
-        img.src = this.apiBase + photo.url;
-        backdrop.src = this.apiBase + photo.backdrop;
+        img.src = photo.url;
+        backdrop.src = photo.backdrop;
         await img.decode(); // rejects if the image can't be loaded
         await backdrop.decode().catch(() => {});
         this.renderCaption(layer.querySelector('.photo-caption'), photo);
@@ -145,7 +131,7 @@ const PhotoTile = {
     async showPrepared() {
         const layer = this.layers[this.backIndex()];
         const photo = this.prepared;
-        await Promise.all(Array.from(layer.querySelectorAll('img'), img => img.decode().catch(() => {})));
+        await Promise.all(Array.from(layer.querySelectorAll('img'), (img) => img.decode().catch(() => {})));
         if (this.prepared === photo && this.isVisible()) this.flip();
     },
 
@@ -159,13 +145,14 @@ const PhotoTile = {
         const incoming = this.layers[next];
         const outgoing = this.front >= 0 ? this.layers[this.front] : null;
 
+        this.current = photo;
         this.applyFit(incoming, photo);
-        this.layers.forEach(layer => layer.classList.remove('is-behind'));
+        this.layers.forEach((layer) => layer.classList.remove('is-behind'));
         if (outgoing) {
             outgoing.classList.remove('is-front');
             outgoing.classList.add('is-behind'); // stays opaque under the incoming photo
         }
-        incoming.classList.add('is-front');      // fades in on top
+        incoming.classList.add('is-front'); // fades in on top
 
         this.front = next;
         this.prepared = null;
@@ -183,6 +170,11 @@ const PhotoTile = {
     },
 
     /** Fill the tile when the shapes are close; otherwise show the whole photo over its blurred copy. */
+    resize() {
+        if (this.active && this.front >= 0 && this.current)
+            this.applyFit(this.layers[this.front], this.current);
+    },
+
     applyFit(layer, photo) {
         const w = this.stage.clientWidth;
         const h = this.stage.clientHeight;
@@ -191,10 +183,6 @@ const PhotoTile = {
         const cover = Math.max(ratio, tile) / Math.min(ratio, tile) <= this.COVER_MAX_RATIO;
         layer.classList.toggle('photo-cover', cover);
         layer.classList.toggle('photo-contain', !cover);
-        // Drift toward a random point so consecutive photos don't all zoom the same way
-        const x = 25 + Math.round(Math.random() * 50);
-        const y = 25 + Math.round(Math.random() * 50);
-        layer.style.setProperty('--photo-origin', `${x}% ${y}%`);
     },
 
     renderCaption(el, photo) {
@@ -220,7 +208,7 @@ const PhotoTile = {
         const [y, m, d] = iso.split('-').map(Number);
         const taken = new Date(y, m - 1, d);
         if (isNaN(taken.getTime())) return '';
-        const label = taken.toLocaleDateString(Locale.DATE, { day: 'numeric', month: 'long', year: 'numeric' });
+        const label = taken.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
         const ago = this.timeAgo(taken);
         return ago ? `${label} · ${ago}` : label;
     },
@@ -243,9 +231,9 @@ const PhotoTile = {
 
     showStatus(data) {
         if (this.front >= 0) return; // keep showing the last photo instead
-        const el = document.getElementById(ElementId.PHOTO_STATUS);
+        const el = document.getElementById('photo-status');
         if (!el) return;
-        let title = 'Loading photos…';
+        let title = data ? 'Loading photos…' : 'Photos unavailable';
         let sub = '';
         if (data && data.loaded) {
             if (data.pending > 0) {
@@ -253,7 +241,7 @@ const PhotoTile = {
                 sub = `${data.pending} photo${data.pending === 1 ? '' : 's'} to go`;
             } else {
                 title = 'No photos yet';
-                sub = 'Add photos to the photos folder on the Pi or to the shared Google Drive folder';
+                sub = 'Add a photo to your shared album to see it here.';
             }
         }
         el.querySelector('.photo-status-title').textContent = title;
@@ -262,9 +250,7 @@ const PhotoTile = {
     },
 
     hideStatus() {
-        const el = document.getElementById(ElementId.PHOTO_STATUS);
+        const el = document.getElementById('photo-status');
         if (el) el.hidden = true;
-    }
+    },
 };
-
-window.PhotoTile = PhotoTile;

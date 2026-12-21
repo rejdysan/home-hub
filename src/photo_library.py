@@ -26,6 +26,7 @@ offline, folder not mounted) keeps its photos instead of losing them.
 
 Photos are handed out as a shuffle: every photo once before any repeats.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -35,6 +36,9 @@ import json
 import os
 import random
 import re
+import shutil
+import time
+from collections import deque
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -47,6 +51,7 @@ from src.models.internal import Photo
 
 try:  # iPhone photos are HEIC; pillow-heif teaches Pillow to open them
     import pillow_heif
+
     pillow_heif.register_heif_opener()
     HEIF_SUPPORTED = True
 except ImportError:  # pragma: no cover - optional dependency
@@ -59,11 +64,11 @@ SOURCE_LOCAL = "local"
 SOURCE_DRIVE = "drive"
 
 JPEG_QUALITY = 85
-BACKDROP_EDGE = 40        # px; the browser stretches it, which blurs it further for free
-BACKDROP_BLUR = 1.5       # Gaussian radius at 40 px
+BACKDROP_EDGE = 40  # px; the browser stretches it, which blurs it further for free
+BACKDROP_BLUR = 1.5  # Gaussian radius at 40 px
 BACKDROP_QUALITY = 70
 MANIFEST_NAME = "manifest.json"
-MANIFEST_SAVE_EVERY = 25  # photos, during a long first run
+MANIFEST_SAVE_EVERY = 100  # photos, during a long first run
 
 LOCAL_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".bmp"}
 DRIVE_MIME_TYPES = {"image/jpeg", "image/png", "image/webp", "image/tiff", "image/bmp"}
@@ -75,24 +80,28 @@ _ID_LEN = 20
 _FILE_RE = re.compile(rf"([0-9a-f]{{{_ID_LEN}}})(\.blur)?\.jpg")
 _EXIF_DATE_RE = re.compile(r"\s*(\d{4})[:\-](\d{2})[:\-](\d{2})")
 # Dates in camera/phone file names: IMG_20230614_121314, PXL_20230614..., 2023-06-14 12.13.14, IMG-20230614-WA0001
-_NAME_DATE_RE = re.compile(r"(?<!\d)((?:19|20)\d{2})[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?!\d)")
+_NAME_DATE_RE = re.compile(
+    r"(?<!\d)((?:19|20)\d{2})[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?!\d)"
+)
 
 
 @dataclass
 class SourcePhoto:
     """An original photo as found in a source, not rendered yet."""
-    source: str                        # SOURCE_LOCAL | SOURCE_DRIVE
-    key: str                           # identity within the source: relative path / Drive file id
-    version: str                       # changes whenever the original changes
-    name: str                          # file name (date fallback, logs)
-    album: str                         # nearest folder name, '' at the top of the source
-    open: Callable[[], BinaryIO]       # opens the original for reading
-    taken_hint: Optional[str] = None   # ISO date from source metadata, used when EXIF has none
+
+    source: str  # SOURCE_LOCAL | SOURCE_DRIVE
+    key: str  # identity within the source: relative path / Drive file id
+    version: str  # changes whenever the original changes
+    name: str  # file name (date fallback, logs)
+    album: str  # nearest folder name, '' at the top of the source
+    open: Callable[[], BinaryIO]  # opens the original for reading
+    taken_hint: Optional[str] = None  # ISO date from source metadata, used when EXIF has none
 
 
 # ----------------------------------------------------------------------------
 # Dates
 # ----------------------------------------------------------------------------
+
 
 def _valid_date(year: str, month: str, day: str) -> Optional[str]:
     try:
@@ -123,8 +132,9 @@ def date_from_name(name: str) -> Optional[str]:
 def _exif_date(im: Image.Image) -> Optional[str]:
     try:
         exif = im.getexif()
-        raw = (exif.get_ifd(ExifTags.IFD.Exif).get(ExifTags.Base.DateTimeOriginal)
-               or exif.get(ExifTags.Base.DateTime))
+        raw = exif.get_ifd(ExifTags.IFD.Exif).get(ExifTags.Base.DateTimeOriginal) or exif.get(
+            ExifTags.Base.DateTime
+        )
     except Exception:
         return None
     return parse_exif_datetime(raw)
@@ -133,6 +143,7 @@ def _exif_date(im: Image.Image) -> Optional[str]:
 # ----------------------------------------------------------------------------
 # Rendering
 # ----------------------------------------------------------------------------
+
 
 def _save_jpeg(im: Image.Image, path: Path, quality: int, icc: Optional[bytes]) -> None:
     """Write atomically, so a crash never leaves a half-written file under a valid name."""
@@ -170,13 +181,15 @@ def render_photo(src: SourcePhoto, photo_id: str, cache_dir: Path, max_edge: int
 
     _save_jpeg(im, cache_dir / f"{photo_id}.jpg", JPEG_QUALITY, icc)
     _save_jpeg(backdrop, cache_dir / f"{photo_id}.blur.jpg", BACKDROP_QUALITY, icc)
-    return Photo(id=photo_id, source=src.source, album=src.album, taken=taken,
-                 width=im.width, height=im.height)
+    return Photo(
+        id=photo_id, source=src.source, album=src.album, taken=taken, width=im.width, height=im.height
+    )
 
 
 # ----------------------------------------------------------------------------
 # Sources
 # ----------------------------------------------------------------------------
+
 
 def scan_local(root: Path, skip: Optional[Path] = None) -> Optional[List[SourcePhoto]]:
     """All photos under root. None when the folder is missing (not mounted, not created yet)."""
@@ -184,12 +197,15 @@ def scan_local(root: Path, skip: Optional[Path] = None) -> Optional[List[SourceP
         return None
     skip_resolved = skip.resolve() if skip else None
     photos: List[SourcePhoto] = []
-    for dirpath, dirnames, filenames in os.walk(root):
+
+    def report_error(error):
+        raise error
+
+    for dirpath, dirnames, filenames in os.walk(root, onerror=report_error):
         here = Path(dirpath)
         # Skip hidden folders, NAS thumbnail folders (@eaDir) and the cache itself
         dirnames[:] = sorted(
-            d for d in dirnames
-            if not d.startswith((".", "@")) and (here / d).resolve() != skip_resolved
+            d for d in dirnames if not d.startswith((".", "@")) and (here / d).resolve() != skip_resolved
         )
         rel_dir = here.relative_to(root)
         album = here.name.replace("_", " ") if rel_dir != Path(".") else ""
@@ -199,16 +215,18 @@ def scan_local(root: Path, skip: Optional[Path] = None) -> Optional[List[SourceP
             path = here / name
             try:
                 st = path.stat()
-            except OSError:
+            except FileNotFoundError:
                 continue
-            photos.append(SourcePhoto(
-                source=SOURCE_LOCAL,
-                key=(rel_dir / name).as_posix(),
-                version=f"{st.st_mtime_ns}-{st.st_size}",
-                name=name,
-                album=album,
-                open=lambda p=path: open(p, "rb"),
-            ))
+            photos.append(
+                SourcePhoto(
+                    source=SOURCE_LOCAL,
+                    key=(rel_dir / name).as_posix(),
+                    version=f"{st.st_mtime_ns}-{st.st_size}",
+                    name=name,
+                    album=album,
+                    open=lambda p=path: open(p, "rb"),
+                )
+            )
     return photos
 
 
@@ -223,15 +241,16 @@ class DrivePhotoSource:
 
     SCOPE = "https://www.googleapis.com/auth/drive.readonly"
     FOLDER_MIME = "application/vnd.google-apps.folder"
-    FIELDS = "nextPageToken, files(id, name, mimeType, md5Checksum, modifiedTime, imageMediaMetadata/time)"
+    FIELDS = (
+        "nextPageToken, files(id, name, mimeType, md5Checksum, modifiedTime, imageMediaMetadata/time)"
+    )
     TIMEOUT_SECONDS = 60
     CHUNK_BYTES = 8 * 1024 * 1024
 
     def __init__(self, folder_id: str, service_account_file: Optional[Path] = None, service=None):
         self.folder_id = folder_id
         self.service = service
-        if self.service is None and service_account_file is not None:
-            self.service = self._build_service(service_account_file)
+        self.service_account_file = service_account_file
 
     def _build_service(self, service_account_file: Path):
         try:
@@ -244,10 +263,11 @@ class DrivePhotoSource:
                 logger.error(f"❌ Photos: service account file not found: {service_account_file}")
                 return None
             credentials = service_account.Credentials.from_service_account_file(
-                str(service_account_file), scopes=[self.SCOPE])
+                str(service_account_file), scopes=[self.SCOPE]
+            )
             http = AuthorizedHttp(credentials, http=httplib2.Http(timeout=self.TIMEOUT_SECONDS))
             service = build("drive", "v3", http=http, cache_discovery=False)
-            logger.info(f"✅ Google Drive photo source ready (folder {self.folder_id})")
+            logger.info("Google Drive photo source ready")
             return service
         except Exception as e:
             logger.error(f"❌ Photos: failed to initialize Google Drive: {e}")
@@ -255,25 +275,33 @@ class DrivePhotoSource:
 
     def list_photos(self) -> Optional[List[SourcePhoto]]:
         """All photos in the folder tree. None when Drive can't be listed right now."""
+        if self.service is None and self.service_account_file:
+            self.service = self._build_service(self.service_account_file)
         if self.service is None:
             return None
         photos: List[SourcePhoto] = []
-        queue: List[Tuple[str, str]] = [(self.folder_id, "")]
+        queue = deque([(self.folder_id, "")])
         seen = {self.folder_id}
         try:
             while queue:
-                folder_id, album = queue.pop(0)
+                folder_id, album = queue.popleft()
                 page_token = None
                 while True:
-                    resp = self.service.files().list(
-                        q=(f"'{folder_id}' in parents and trashed = false and "
-                           f"(mimeType = '{self.FOLDER_MIME}' or mimeType contains 'image/')"),
-                        fields=self.FIELDS,
-                        pageSize=1000,
-                        pageToken=page_token,
-                        supportsAllDrives=True,
-                        includeItemsFromAllDrives=True,
-                    ).execute()
+                    resp = (
+                        self.service.files()
+                        .list(
+                            q=(
+                                f"'{folder_id}' in parents and trashed = false and "
+                                f"(mimeType = '{self.FOLDER_MIME}' or mimeType contains 'image/')"
+                            ),
+                            fields=self.FIELDS,
+                            pageSize=1000,
+                            pageToken=page_token,
+                            supportsAllDrives=True,
+                            includeItemsFromAllDrives=True,
+                        )
+                        .execute()
+                    )
                     for f in resp.get("files", []):
                         mime = f.get("mimeType", "")
                         if mime == self.FOLDER_MIME:
@@ -281,15 +309,19 @@ class DrivePhotoSource:
                                 seen.add(f["id"])
                                 queue.append((f["id"], f.get("name", "").replace("_", " ")))
                         elif mime in DRIVE_MIME_TYPES:
-                            photos.append(SourcePhoto(
-                                source=SOURCE_DRIVE,
-                                key=f["id"],
-                                version=f.get("md5Checksum") or f.get("modifiedTime", ""),
-                                name=f.get("name", ""),
-                                album=album,
-                                open=lambda fid=f["id"]: self.download(fid),
-                                taken_hint=parse_exif_datetime((f.get("imageMediaMetadata") or {}).get("time")),
-                            ))
+                            photos.append(
+                                SourcePhoto(
+                                    source=SOURCE_DRIVE,
+                                    key=f["id"],
+                                    version=f.get("md5Checksum") or f.get("modifiedTime", ""),
+                                    name=f.get("name", ""),
+                                    album=album,
+                                    open=lambda fid=f["id"]: self.download(fid),
+                                    taken_hint=parse_exif_datetime(
+                                        (f.get("imageMediaMetadata") or {}).get("time")
+                                    ),
+                                )
+                            )
                     page_token = resp.get("nextPageToken")
                     if not page_token:
                         break
@@ -297,10 +329,11 @@ class DrivePhotoSource:
             status = getattr(getattr(e, "resp", None), "status", None)
             if status in (403, 404):
                 logger.error(
-                    f"❌ Photos: Drive folder {self.folder_id} not accessible ({status}). Share it with the "
-                    f"service account's e-mail and enable the Google Drive API for its Cloud project.")
+                    f"Drive folder unavailable ({status}). Share it with the "
+                    f"service account's e-mail and enable the Google Drive API for its Cloud project."
+                )
             else:
-                logger.error(f"⚠️ Photos: Drive listing failed: {e}")
+                logger.error("Drive listing failed (%s)", type(e).__name__)
             return None
         return photos
 
@@ -321,6 +354,7 @@ class DrivePhotoSource:
 # Library
 # ----------------------------------------------------------------------------
 
+
 class PhotoLibrary:
     """
     Prepared photos + the shuffle the tile draws from.
@@ -329,15 +363,26 @@ class PhotoLibrary:
     in worker threads one at a time, so the Pi keeps three cores for the rest.
     """
 
-    def __init__(self, cache_dir: Path, max_edge: int,
-                 local_dir: Optional[Path] = None, drive: Optional[DrivePhotoSource] = None):
+    def __init__(
+        self,
+        cache_dir: Path,
+        max_edge: int,
+        local_dir: Optional[Path] = None,
+        drive: Optional[DrivePhotoSource] = None,
+    ):
+        if local_dir and cache_dir.resolve() == local_dir.resolve():
+            raise ValueError("PHOTOS_CACHE_DIR must be separate from PHOTOS_DIR")
         self.cache_dir = cache_dir
         self.max_edge = max_edge
         self.local_dir = local_dir
         self.drive = drive
         self.loaded = False
         self._photos: Dict[str, Photo] = {}
-        self._failed: Set[str] = set()   # originals that couldn't be rendered (retried after a restart)
+        self._failed = {}
+        self._pruned_at = None
+        self.partial = False
+        self.cache_bytes = 0
+        self._dirty = False
         self._pending = 0
         self._bag: List[str] = []
         self._last_shown: Optional[str] = None
@@ -383,7 +428,7 @@ class PhotoLibrary:
         raw = f"{RENDER_VERSION}|{self.max_edge}|{src.source}|{src.key}|{src.version}"
         return hashlib.sha1(raw.encode()).hexdigest()[:_ID_LEN]
 
-    async def refresh(self) -> None:
+    async def refresh(self) -> bool:
         """Scan the sources, render new photos (one at a time) and drop removed ones."""
         if not self.loaded:
             self._photos = await asyncio.to_thread(self._load_manifest)
@@ -392,20 +437,43 @@ class PhotoLibrary:
 
         found, failed_sources = await asyncio.to_thread(self._scan)
 
-        todo = [(pid, src) for pid, src in found.items() if pid not in self._photos and pid not in self._failed]
+        now = time.monotonic()
+        self.partial = bool(failed_sources - {SOURCE_LOCAL}) or (
+            SOURCE_LOCAL in failed_sources
+            and any(p.source == SOURCE_LOCAL for p in self._photos.values())
+        )
+        self._failed = {pid: retry for pid, retry in self._failed.items() if pid in found}
+        todo = [
+            (pid, src)
+            for pid, src in found.items()
+            if pid not in self._photos and self._failed.get(pid, (0, 0))[1] <= now
+        ]
+        for pid, src in found.items():
+            if pid in self._photos and self._photos[pid].album != src.album:
+                self._photos[pid].album = src.album
+                self._dirty = True
         self._pending = len(todo)
         if todo:
             logger.info(f"🖼️ Preparing {len(todo)} new photo(s)…")
 
         added = 0
         for pid, src in todo:
+            if added % 10 == 0 and shutil.disk_usage(self.cache_dir).free < 256 * 1024**2:
+                self.partial = True
+                logger.warning("Photo import paused: low disk space")
+                break
             try:
                 photo = await asyncio.to_thread(render_photo, src, pid, self.cache_dir, self.max_edge)
             except Exception as e:
-                self._failed.add(pid)
-                logger.warning(f"⚠️ Photo skipped ({src.source}: {src.key}): {e}")
+                attempt = min(6, self._failed.get(pid, (0, 0))[0] + 1)
+                self._failed[pid] = (attempt, now + min(21600, 300 * 2**attempt))
+                logger.warning("Photo from %s skipped (%s)", src.source, type(e).__name__)
             else:
+                self._failed.pop(pid, None)
+                self._dirty = True
                 self._add(photo)
+                if self._pending > 1:
+                    await asyncio.sleep(0.05)
                 added += 1
                 if added % MANIFEST_SAVE_EVERY == 0:
                     await asyncio.to_thread(self._save_manifest, dict(self._photos))
@@ -414,16 +482,27 @@ class PhotoLibrary:
                 self._pending -= 1
 
         # Drop photos that left their source. A source that failed to scan keeps its photos.
-        gone = [pid for pid, p in self._photos.items() if p.source not in failed_sources and pid not in found]
+        gone = [
+            pid for pid, p in self._photos.items() if p.source not in failed_sources and pid not in found
+        ]
         for pid in gone:
             del self._photos[pid]
-        self._failed &= set(found)
-
-        await asyncio.to_thread(self._save_manifest, dict(self._photos))
-        await asyncio.to_thread(self._prune_files, set(self._photos))
+        changed = bool(gone or self._dirty)
+        self.partial |= bool(self._failed)
+        if changed:
+            self._dirty = True
+            await asyncio.to_thread(self._save_manifest, dict(self._photos))
+            self._dirty = False
+        if changed or self._pruned_at is None or now - self._pruned_at > 86400:
+            self.cache_bytes = await asyncio.to_thread(self._prune_files, set(self._photos))
+            self._pruned_at = now
         if todo or gone:
-            logger.info(f"🖼️ Photo library: {len(self._photos)} ready (+{added}, -{len(gone)}, "
-                        f"{len(todo) - added} skipped)")
+            logger.info(
+                f"🖼️ Photo library: {len(self._photos)} ready (+{added}, -{len(gone)}, "
+                f"{len(todo) - added} skipped)"
+            )
+
+        return changed
 
     def _add(self, photo: Photo) -> None:
         self._photos[photo.id] = photo
@@ -436,11 +515,16 @@ class PhotoLibrary:
         failed: Set[str] = set()
 
         if self.local_dir is not None:
-            local = scan_local(self.local_dir, skip=self.cache_dir)
+            try:
+                local = scan_local(self.local_dir, skip=self.cache_dir)
+            except OSError:
+                local = None
             if local is None:
                 failed.add(SOURCE_LOCAL)
                 if not self._missing_dir_logged:
-                    logger.info(f"📁 Photos folder not found: {self.local_dir} (create it to add local photos)")
+                    logger.info(
+                        f"📁 Photos folder not found: {self.local_dir} (create it to add local photos)"
+                    )
                     self._missing_dir_logged = True
             else:
                 self._missing_dir_logged = False
@@ -466,12 +550,23 @@ class PhotoLibrary:
             logger.warning(f"⚠️ Photo manifest unreadable, rebuilding: {e}")
             return {}
         photos: Dict[str, Photo] = {}
-        for pid, entry in (data.get("photos") or {}).items():
+        if not isinstance(data, dict) or not isinstance(data.get("photos"), dict):
+            logger.warning("Invalid photo manifest, rebuilding")
+            return photos
+        for pid, entry in data["photos"].items():
+            if (
+                not _FILE_RE.fullmatch(f"{pid}.jpg")
+                or not isinstance(entry, dict)
+                or entry.get("id") != pid
+            ):
+                continue
             try:
                 photo = Photo(**entry)
             except TypeError:
                 continue
-            if (self.cache_dir / f"{pid}.jpg").is_file() and (self.cache_dir / f"{pid}.blur.jpg").is_file():
+            if (self.cache_dir / f"{pid}.jpg").is_file() and (
+                self.cache_dir / f"{pid}.blur.jpg"
+            ).is_file():
                 photos[pid] = photo
         return photos
 
@@ -483,18 +578,27 @@ class PhotoLibrary:
         tmp.write_text(json.dumps(payload, separators=(",", ":")))
         os.replace(tmp, path)
 
-    def _prune_files(self, keep: Set[str]) -> None:
+    def _prune_files(self, keep: Set[str]) -> int:
         """Delete cache files of photos that are gone, and leftovers of interrupted writes."""
         try:
             entries = list(os.scandir(self.cache_dir))
         except OSError:
-            return
+            return 0
+        size = 0
         for entry in entries:
             m = _FILE_RE.fullmatch(entry.name)
             stale = (m is not None and m.group(1) not in keep) or (
-                entry.name.endswith(".jpg.tmp"))
+                entry.name.endswith(".jpg.tmp") and _FILE_RE.fullmatch(entry.name[:-4]) is not None
+            )
+            if m and not stale:
+                try:
+                    size += entry.stat().st_size
+                except OSError:
+                    pass
             if stale:
                 try:
                     os.unlink(entry.path)
                 except OSError:
                     pass
+
+        return size

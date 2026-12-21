@@ -1,6 +1,8 @@
 """Logging configuration for Home Hub application."""
+
 import logging
 import sys
+
 from src.config import config
 
 
@@ -10,8 +12,7 @@ def setup_logging():
 
     # Create formatter
     formatter = logging.Formatter(
-        '%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-        datefmt='%Y-%m-%d %H:%M:%S'
+        "%(asctime)s - %(name)s - %(levelname)s - %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
     )
 
     # Console handler
@@ -31,4 +32,3 @@ def setup_logging():
 
 
 logger = setup_logging()
-
