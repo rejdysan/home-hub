@@ -26,6 +26,19 @@ git show "origin/${branch}:tools/upgrade-live-sensors.sh" | bash -s -- --delete-
 
 Reload Chromium once the script verifies the dashboard files. If the kiosk starts at boot, rebooting the Pi will also reload it.
 
+### Routine Pi updates
+
+After the one-time migration, install the [updater](../tools/update-homehub.sh) as the Pi user. This replaces any older script at the same path.
+
+```bash
+cd "$HOME/home-hub"
+install -m 700 tools/update-homehub.sh "$HOME/update-homehub.sh"
+```
+
+For future releases, run `~/update-homehub.sh` from any directory. The script checks the service directory and local changes, fetches `origin/main`, and accepts only fast-forward updates. It never stashes, commits or pushes local files. It installs and checks dependencies on the first run and whenever `requirements.txt` changes. It validates the app configuration, restarts the backend even if only settings changed, then checks the HTTP endpoint and compares the served dashboard files with the checkout. If a check fails, address the reported error before retrying. A failed install or restart can leave the checkout at the new revision. Reload Chromium after frontend changes.
+
+Keep all device settings in `~/home-hub/.env`. Use `MORNING_MODE_START`, `DAY_MODE_START` and `NIGHT_MODE_START` for the Prague schedule. Use seconds for `NHL_TILE_ROTATE_INTERVAL` and `PHOTOS_TILE_ROTATE_INTERVAL`. The app serves those five public values through `/api/config`, with rotation intervals converted to milliseconds. The tracked `src/static/js/constants.js` contains fallback values and shared browser functions. Leave that file unchanged on the Pi.
+
 ## Installation
 
 Install Python 3.11 or newer, virtual environment support, Chromium, curl and Mosquitto. On a new Raspberry Pi OS installation with the repository already present, run
