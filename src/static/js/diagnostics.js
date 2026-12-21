@@ -66,15 +66,10 @@ async function refresh() {
                     (v.online ? 'Online' : 'Offline') + ' · ' + v.seconds_ago + 's ago',
                 ]),
             ]),
-            panel('Storage', [
-                ['Database', d.db.bytes ? mb(d.db.bytes) : 'Unavailable'],
-                ['Oldest record (UTC)', d.db.oldest || '—'],
-                [
-                    'Retention check',
-                    d.cleanup ? at(d.cleanup.time) + ' · ' + d.cleanup.deleted + ' removed' : 'Pending',
-                ],
-                ['Photos', d.photos.ready + ' ready · ' + d.photos.pending + ' pending'],
-                ['Photo cache', mb(d.photos.bytes)],
+            panel('Photo library', [
+                ['Ready', d.photos.ready],
+                ['Pending', d.photos.pending],
+                ['Cache size', mb(d.photos.bytes)],
             ]),
             panel(
                 'Sources · last success · latency',

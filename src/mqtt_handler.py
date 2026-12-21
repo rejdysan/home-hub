@@ -71,7 +71,7 @@ def validate_mqtt_message(name: str, prop: str, val: float) -> Tuple[bool, Optio
     if len(name) > MAX_SENSOR_NAME_LENGTH:
         return False, f"Sensor name too long: {len(name)} > {MAX_SENSOR_NAME_LENGTH}"
 
-    # Validate sensor name format (prevent SQL injection)
+    # Validate the sensor name from the MQTT topic.
     if not VALID_NAME_PATTERN.match(name):
         return False, f"Invalid sensor name format: {name}"
 
@@ -167,7 +167,7 @@ def on_message(client: Client, userdata: None, msg: MQTTMessage) -> None:
     """
     Handle incoming MQTT messages.
 
-    Parses topic in format 'pico/{property}/{sensor_name}' and validates/stores the reading.
+    Parse 'pico/{property}/{sensor_name}' and forward valid readings to the event loop.
 
     Args:
         client: MQTT client instance

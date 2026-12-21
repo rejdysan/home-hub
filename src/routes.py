@@ -31,7 +31,7 @@ async def diagnostics_page():
 @router.get("/health")
 async def health_check():
     checks = await asyncio.to_thread(system_info.health)
-    ok = checks["mqtt"] and checks["database"]
+    ok = checks["mqtt"]
     return JSONResponse(
         {
             "status": "healthy" if ok else "degraded",
@@ -71,7 +71,6 @@ async def diagnostics():
             "pending": library.pending_count,
             "bytes": library.cache_bytes,
         },
-        "cleanup": state.last_cleanup,
         "clients": len(manager.clients),
     }
 

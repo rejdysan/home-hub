@@ -1,6 +1,6 @@
 # Backend configuration
 
-Copy [the environment template](../.env.example) once. Process variables override `.env`. Restart the service after changes. Intervals use seconds. Use increasing `HH:MM` values for morning, day and night. `DB_CLEANUP_HOUR` is a local hour from 0 to 23.
+Copy [the environment template](../.env.example) once. Process variables override `.env`. Restart the service after changes. Intervals use seconds. Use increasing `HH:MM` values for morning, day and night.
 
 ## Sources and default periods
 
@@ -17,7 +17,7 @@ Copy [the environment template](../.env.example) once. Process variables overrid
 | Slovak name day | 6 hours with refresh after midnight | Same | Same |
 | Photo scan | 15 min to 1 hour when unchanged | Same | Same |
 
-Use `MQTT_BROKER`, `MQTT_PORT`, `MQTT_USER` and `MQTT_PASS` for the subscriber. The dashboard marks a sensor offline after 30 seconds. Set `SENSOR_OFFLINE_TIMEOUT` above the expected publish period. See [MQTT payloads](api-reference.md#sensor-messages) and [history sampling](database.md).
+Use `MQTT_BROKER`, `MQTT_PORT`, `MQTT_USER` and `MQTT_PASS` for the subscriber. The dashboard marks a sensor offline after 30 seconds. Set `SENSOR_OFFLINE_TIMEOUT` above the expected publish period. Home Hub keeps live measurements in memory. See [MQTT payloads](api-reference.md#sensor-messages).
 
 The weather coordinates default to central Prague. Set `LOCATION_LATITUDE` and `LOCATION_LONGITUDE` for the household. The client draws current conditions, an hourly temperature chart and a seven-day forecast. Departures need `GOLEMIO_API_KEY`. The stop IDs and permitted lines live in `src/models/enums.py`. Malešická uses 146 and 155, Olgy Havlové uses 133. The backend filters cancellations, sorts by departure and keeps up to five per stop.
 

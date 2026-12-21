@@ -8,7 +8,7 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from src import database, mqtt_handler, sensor_cache
+from src import mqtt_handler, sensor_cache
 from src.config import config
 from src.core.access import Access
 from src.logger import logger
@@ -16,7 +16,7 @@ from src.routes import STATIC, router
 from src.services import feeds
 from src.services.library import update_photo_library
 from src.services.nhl import update_nhl_data
-from src.services.sensors import Sensors, cleanup
+from src.services.sensors import Sensors
 from src.system_info import monitor_system
 
 
@@ -30,9 +30,7 @@ async def lifespan(app):
         timeout=10, limits=httpx.Limits(max_connections=12, max_keepalive_connections=6)
     ) as client:
         try:
-            database.init_db()
             sensor_cache.clear()
-            sensor_cache.load_from_db()
             mqtt_handler.set_sensor_callback(
                 lambda *sample: loop.call_soon_threadsafe(sensors.accept, *sample)
             )
@@ -42,7 +40,6 @@ async def lifespan(app):
             workers = [
                 monitor_system(),
                 sensors.monitor(),
-                cleanup(),
                 update_photo_library(),
                 update_nhl_data(client),
                 *feeds.jobs(client),
@@ -57,8 +54,7 @@ async def lifespan(app):
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
-            await sensors.finish()
-            await asyncio.to_thread(database.close_all_connections)
+            sensors.close()
 
 
 app = FastAPI(title="Home Hub", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)

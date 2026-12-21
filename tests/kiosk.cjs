@@ -35,7 +35,7 @@ function fixture(now) {
     }));
     return {
         type: 'initial',
-        health: { mqtt: true, database: true, network: true },
+        health: { mqtt: true, network: true },
         metrics: { cpu: 25, cpu_temp: 52, ram_pct: 25, disk_pct: 16 },
         nameday: 'Bohdan',
         sensors: [
@@ -175,7 +175,6 @@ function fixture(now) {
                                 livingroom: { online: true, seconds_ago: 2 },
                             },
                             interfaces: ['wlan0'],
-                            db: { bytes: 5120000, oldest: '2026-11-22 07:04:10' },
                             feeds: initial.feeds,
                             photos: { ready: 120, pending: 0, bytes: 32000000 },
                             processes: [
@@ -623,6 +622,8 @@ function fixture(now) {
                 await page.clock.setSystemTime(new Date(now + 10800000));
                 await page.goto(base + '/diagnostics');
                 await page.waitForSelector('#diagnostics section', { timeout: 3000 });
+                assert.match(await page.locator('#diagnostics').innerText(), /Photo library/);
+                assert.doesNotMatch(await page.locator('#diagnostics').innerText(), /Database|Retention/);
                 if (process.env.HUB_PREVIEWS)
                     await page.screenshot({
                         path: path.join(process.env.HUB_PREVIEWS, 'diagnostics.png'),

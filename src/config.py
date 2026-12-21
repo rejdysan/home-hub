@@ -108,9 +108,6 @@ class Config:
     PHOTOS_SCAN_INTERVAL: int = int(os.getenv("PHOTOS_SCAN_INTERVAL", "900"))  # 15 minutes
     PHOTOS_TILE_ROTATE_INTERVAL: int = int(os.getenv("PHOTOS_TILE_ROTATE_INTERVAL", "50"))
 
-    # MQTT Throttle
-    MQTT_SAVE_THROTTLE: int = int(os.getenv("MQTT_SAVE_THROTTLE", "60"))
-
     # Sensor Status Tracking
     SENSOR_OFFLINE_TIMEOUT: int = int(
         os.getenv("SENSOR_OFFLINE_TIMEOUT", "30")
@@ -118,11 +115,6 @@ class Config:
     SENSOR_STATUS_CHECK_INTERVAL: int = int(
         os.getenv("SENSOR_STATUS_CHECK_INTERVAL", "5")
     )  # Check every 5 seconds
-
-    # Database
-    DB_NAME: str = os.getenv("DB_NAME", "sensors.db")
-    DB_CLEANUP_DAYS: int = int(os.getenv("DB_CLEANUP_DAYS", "30"))  # Keep 30 days of readings
-    DB_CLEANUP_HOUR: int = int(os.getenv("DB_CLEANUP_HOUR", "3"))  # Run cleanup at 3 AM
 
     # Logging
     LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO")
@@ -135,14 +127,9 @@ class Config:
 
 def validate(settings):
     for key in dir(settings):
-        if key.endswith(("_INTERVAL", "_TIMEOUT", "_THROTTLE")) or key in (
-            "DB_CLEANUP_DAYS",
-            "PHOTOS_MAX_EDGE",
-        ):
-            if getattr(settings, key) < 1:
-                raise ValueError(f"{key} must be positive")
-    if not 0 <= settings.DB_CLEANUP_HOUR < 24:
-        raise ValueError("Invalid database cleanup hour")
+        positive = key.endswith(("_INTERVAL", "_TIMEOUT")) or key == "PHOTOS_MAX_EDGE"
+        if positive and getattr(settings, key) < 1:
+            raise ValueError(f"{key} must be positive")
     if not settings.PHOTOS_CACHE_DIR:
         raise ValueError("PHOTOS_CACHE_DIR must name a dedicated cache directory")
     if (
