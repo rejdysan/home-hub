@@ -1,7 +1,7 @@
 import { $, text, defaults, dateKey, clock } from './constants.js';
 import { initIcons } from './icons.js';
-import { updateClock } from './clock.js';
-import { isKiosk, modeAt, readConfig, schedule } from './kiosk.js';
+import { schedule } from './clock.js';
+import { isKiosk, modeAt, readConfig } from './kiosk.js';
 import { connect } from './websocket.js';
 import { storeMessage, renderSensors, renderHealth, renderMetrics, feedLabel } from './updates.js';
 import { renderWeather, moveMarker } from './weather.js';
@@ -91,7 +91,7 @@ document.addEventListener('visibilitychange', () => {
 });
 let day;
 const tick = schedule((now, time) => {
-    const date = updateClock(now);
+    const date = dateKey(now);
     const next = modeAt(time, cfg);
     if (mode !== next) {
         stop();

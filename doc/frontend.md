@@ -16,7 +16,7 @@ The expand button opens all six calendar weeks within the dashboard. Escape clos
 
 ## Rendering and idle behavior
 
-- `app.js` handles mode changes and renders only the affected widgets. `kiosk.js` schedules one tick at the next minute. It resynchronizes after the tab becomes visible. The client remembers the last successful schedule.
+- `clock.js` starts independently and displays Prague time and date even if a dashboard module fails to load. It schedules one timer at the next minute boundary and resynchronizes when the page becomes visible. `app.js` uses that same timer for mode changes and widget updates while visible. The client remembers the last successful schedule.
 - `websocket.js` reconnects with increasing delays and jitter and closes silent connections after 75 seconds. `updates.js` merges reading changes and distinguishes a zero value from a missing one.
 - `transport.js` reuses five rows per stop and derives countdowns from absolute times. A bus due in less than a minute reads “Now”. Expired departures disappear after a short grace period.
 - `weather.js` reuses the chart when the hourly series is unchanged. The minute tick moves its marker. The solid line is measured or forecast temperature and the dashed line is apparent temperature.

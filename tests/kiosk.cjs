@@ -230,6 +230,7 @@ function fixture(now) {
                     await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
                 }
                 await page.waitForSelector('body[data-mode="' + mode + '"]', { timeout: 4000 });
+                assert.equal(await page.locator('#clock-time').textContent(), String(hour).padStart(2, '0') + ':00');
                 if (mode === 'day') {
                     socket.send(JSON.stringify(fixture(now + 10800000)));
                     await page.waitForSelector('.photo-layer.is-front', { timeout: 5000 });
@@ -627,6 +628,17 @@ function fixture(now) {
                         path: path.join(process.env.HUB_PREVIEWS, 'diagnostics.png'),
                         fullPage: true,
                     });
+
+                // A failed tile import must not freeze a cold night start on the HTML placeholder.
+                await page.clock.setSystemTime(new Date('2026-12-21T23:59:30+01:00'));
+                await page.route('**/static/js/nhl.js', (route) => route.abort());
+                await page.goto(base + '/?kiosk=1');
+                assert.equal(await page.locator('#clock-time').innerText(), '23:59');
+                assert.equal(await page.locator('#clock-date').innerText(), 'Monday 21 December');
+                await page.clock.fastForward(31000);
+                assert.equal(await page.locator('#clock-time').innerText(), '00:00');
+                assert.equal(await page.locator('#clock-date').innerText(), 'Tuesday 22 December');
+                assert.equal(await page.locator('main').isVisible(), false);
             }
             assert.deepEqual(errors.slice(0, 5), []);
             await page.close();

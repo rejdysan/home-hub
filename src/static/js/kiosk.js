@@ -1,4 +1,4 @@
-import { clock, defaults } from './constants.js';
+import { defaults } from './constants.js';
 
 // The launcher requests the passive display explicitly. Also support older
 // fullscreen launchers and let a regular browser opt out with ?kiosk=0.
@@ -37,19 +37,4 @@ export function readConfig(candidate) {
         if (!Number.isFinite(value[key]) || value[key] < 5000) value[key] = defaults[key];
     }
     return value;
-}
-
-export function schedule(callback) {
-    let timer;
-    function tick() {
-        clearTimeout(timer);
-        if (document.hidden) return;
-        const now = new Date();
-        callback(now, clock.format(now));
-        timer = setTimeout(tick, 60015 - (Date.now() % 60000));
-    }
-    document.addEventListener('visibilitychange', tick);
-    window.addEventListener('pageshow', tick);
-    tick();
-    return tick;
 }
