@@ -14,8 +14,6 @@ class State:
         self.errors = deque(maxlen=20)
         self.history = deque(maxlen=240)
         self.started = time()
-        self.storage_ok = True
-        self.last_cleanup = None
         self.library = None
 
     def snapshot(self):

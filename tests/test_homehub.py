@@ -2,10 +2,9 @@
 
 import asyncio
 import json
-import sqlite3
 import tempfile
 import unittest
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -16,12 +15,12 @@ from PIL import Image
 from starlette.websockets import WebSocketDisconnect
 
 import main
-from src import database, mqtt_handler, sensor_cache, system_info
+from src import mqtt_handler, sensor_cache, system_info
 from src.calendar_service import GoogleCalendarService
 from src.config import config, validate
 from src.core.schedule import PRAGUE, interval, mode, next_boundary
 from src.core.state import State
-from src.models import BusStop, OpenMeteoResponse, SensorReading
+from src.models import BusStop, OpenMeteoResponse
 from src.photo_library import PhotoLibrary
 from src.services.feeds import Todoist, departures
 from src.services.nhl import _nhl_playoffs_active
@@ -29,41 +28,28 @@ from src.services.sensors import Sensors
 from src.websocket_manager import Outbox, WebSocketManager
 
 
-class Storage(unittest.TestCase):
+class LiveDashboard(unittest.TestCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.db = Path(temp.name) / "test.db"
-        self.enterContext(patch.object(database, "DB_PATH", self.db))
-        self.enterContext(patch.object(database, "_connection", None))
-        self.addCleanup(database.close_all_connections)
         self.addCleanup(sensor_cache.clear)
+        self.enterContext(patch.object(mqtt_handler, "mqtt_connected", False))
+        self.enterContext(patch.object(system_info, "network", return_value=["wlan0"]))
 
-    def test_existing_database_and_retention(self):
-        with sqlite3.connect(self.db) as db:
-            db.execute(
-                "CREATE TABLE reading(id INTEGER PRIMARY KEY,sensor TEXT,property TEXT,temp REAL,ts DATETIME)"
-            )
-            db.executemany(
-                "INSERT INTO reading(sensor,property,temp,ts) VALUES('room','temperature',1,'2000-01-01')",
-                [()] * 2001,
-            )
-        db.close()
-        database.init_db()
-        database.init_db()
-        database.save_readings(
-            [SensorReading("room", "temperature", 0, datetime.now(UTC).isoformat())]
-        )
-        self.assertEqual(database.cleanup_old_readings(30), 2001)
-        self.assertEqual(database.cleanup_old_readings(30), 0)
-        self.assertTrue(database.database_ready())
-        with database.get_db_connection() as db:
-            self.assertEqual(db.execute("SELECT COUNT(*) FROM reading").fetchone()[0], 1)
-            self.assertEqual(db.execute("PRAGMA journal_mode").fetchone()[0], "wal")
-        self.assertEqual(database.get_current_status()[0].temp, 0)
-        self.assertGreater(database.get_database_stats()["bytes"], 0)
-        with self.assertRaises(ValueError):
-            database.cleanup_old_readings(0)
+    def test_health_and_diagnostics_without_storage(self):
+        c = client()
+        self.assertEqual(c.get("/health").status_code, 503)
+        mqtt_handler.mqtt_connected = True
+        health = c.get("/health")
+        self.assertEqual(health.status_code, 200)
+        self.assertEqual(health.json()["checks"], {"mqtt": "up", "network": "up"})
+        library = SimpleNamespace(ready_count=2, pending_count=1, cache_bytes=500)
+        with (
+            patch("src.routes.get_photo_library", return_value=library),
+            patch.object(system_info, "process_totals", return_value=[]),
+        ):
+            details = c.get("/api/diagnostics").json()
+        self.assertNotIn("db", details)
+        self.assertNotIn("cleanup", details)
+        self.assertEqual(details["photos"]["ready"], 2)
 
     def test_lifespan_without_network(self):
         mqtt = Mock()
@@ -71,17 +57,23 @@ class Storage(unittest.TestCase):
         async def idle(*args):
             await asyncio.Event().wait()
 
-        for name in ("update_nhl_data", "monitor_system", "cleanup", "update_photo_library"):
+        for name in ("update_nhl_data", "monitor_system", "update_photo_library"):
             self.enterContext(patch.object(main, name, idle))
         self.enterContext(patch.object(main.feeds, "jobs", return_value=[]))
         self.enterContext(patch.object(mqtt_handler, "setup_mqtt", return_value=mqtt))
+        sensor_cache.update("bedroom", "temperature", 22.0)
         with client() as c:
             self.assertEqual(c.get("/").status_code, 200)
-            self.assertTrue(database.database_ready())
+            self.assertEqual(sensor_cache.get_all_as_dicts(), [])
             mqtt_handler._sensor_callback("balcony", "temperature", 0)
-            self.assertEqual(c.get("/health").status_code, 503)
+            with c.websocket_connect(
+                "ws://localhost:8000/ws", headers={"origin": "http://localhost:8000"}
+            ) as ws:
+                readings = ws.receive_json()["sensors"]
+                self.assertEqual(len(readings), 1)
+                self.assertEqual(readings[0]["temp"], 0)
         self.assertIsNone(mqtt_handler._sensor_callback)
-        self.assertEqual(database.get_current_status()[0].temp, 0)
+        self.assertEqual(sensor_cache.get_all_as_dicts(), [])
         mqtt.loop_stop.assert_called_once()
 
 
@@ -104,43 +96,50 @@ class Streams(unittest.IsolatedAsyncioTestCase):
         mqtt_handler.sensor_monotonic["balcony"] -= config.SENSOR_OFFLINE_TIMEOUT + 1
         self.assertFalse(mqtt_handler.get_sensor_status()["balcony"].online)
 
-    async def test_delta_and_throttle(self):
+    async def test_live_updates_coalesce_and_reconnect_uses_latest(self):
         sensors = Sensors()
-        with (
-            patch("src.services.sensors.manager.publish") as send,
-            patch.object(database, "save_readings") as save,
-        ):
+        self.addCleanup(sensors.close)
+        with patch("src.services.sensors.manager.publish") as send:
             for n in (10, 12, 12):
                 sensors.accept("balcony", "temperature", n)
             sensors.accept("balcony", "humidity", 50)
-            await sensors.finish()
-            save.assert_called_once()
-            self.assertEqual(len(save.call_args.args[0]), 2)
-            self.assertEqual(len(send.call_args.args[1]), 2)
+            sensors.timer.cancel()
+            sensors.flush()
+            send.assert_called_once()
+            topic, values = send.call_args.args
+            self.assertEqual(topic, "sensors")
+            self.assertEqual([x["temp"] for x in values], [12, 50])
+            self.assertEqual([x["temp"] for x in State().snapshot()["sensors"]], [12, 50])
             send.reset_mock()
             sensors.accept("balcony", "temperature", 12)
-            await sensors.finish()
+            sensors.timer.cancel()
+            sensors.flush()
             send.assert_not_called()
-            sensors.accept("balcony", "temperature", 13)
-            await sensors.finish()
-            save.assert_called_once()
-            self.assertEqual(send.call_args.args[1][0]["temp"], 13)
+            sensors.accept("balcony", "temperature", 0)
+            self.assertEqual(State().snapshot()["sensors"][0]["temp"], 0)
+            self.assertEqual(len(sensor_cache.get_all_as_dicts()), 2)
 
-    async def test_failed_write_retries_latest_value(self):
+    async def test_same_value_reconnects_offline_sensor_without_history(self):
         sensors = Sensors()
+        self.addCleanup(sensors.close)
         with (
-            patch("src.services.sensors.state", State()) as state,
-            patch("src.services.sensors.logger"),
-            patch.object(database, "save_readings", side_effect=[OSError(), None]) as save,
+            patch("src.services.sensors.manager.publish") as send,
+            patch.object(mqtt_handler, "_sensor_callback", sensors.accept),
         ):
-            sensors.accept("bedroom", "temperature", 19)
-            await sensors.finish()
-            self.assertFalse(state.storage_ok)
-            sensors.accept("bedroom", "temperature", 20)
-            await sensors.finish()
-            self.assertTrue(state.storage_ok)
-            self.assertEqual(save.call_args.args[0][0].temp, 20)
-            self.assertFalse(sensors.pending)
+            msg = SimpleNamespace(topic="pico/temperature/bedroom", payload=b"21")
+            mqtt_handler.on_message(None, None, msg)
+            sensors.timer.cancel()
+            sensors.flush()
+            mqtt_handler.sensor_monotonic["bedroom"] -= config.SENSOR_OFFLINE_TIMEOUT + 1
+            sensors.status()
+            self.assertFalse(send.call_args.args[1]["bedroom"]["online"])
+            send.reset_mock()
+            mqtt_handler.on_message(None, None, msg)
+            sensors.timer.cancel()
+            sensors.flush()
+            send.assert_called_once()
+            self.assertEqual(send.call_args.args[0], "sensor_status")
+            self.assertTrue(send.call_args.args[1]["bedroom"]["online"])
 
     async def test_slow_client_coalesces_by_property_and_topic(self):
         mgr = WebSocketManager()

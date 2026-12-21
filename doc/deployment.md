@@ -4,27 +4,31 @@ The supplied service assumes user `pi` and `/home/pi/home-hub`. Adjust the paths
 
 ## Upgrade an existing Pi
 
-**Back up before changing branches or replacing the working directory.** Earlier releases tracked `sensors.db`. A Git update can remove a tracked copy. The new release ignores the file. The following example uses the default database location. Check `DB_NAME` first and substitute the configured path if needed.
+The service now keeps temperature, humidity and pressure readings in memory. The old `DB_NAME`, `DB_CLEANUP_DAYS`, `DB_CLEANUP_HOUR` and `MQTT_SAVE_THROTTLE` settings have no effect. Home Hub never opens or creates a sensor database. Existing installations can remove the legacy `sensors.db` and its sidecars after stopping the old service and switching to the new code. Earlier Git history may still contain historical data.
 
-```sh
-cd /home/pi/home-hub
-umask 077
-backup=$(mktemp -d "$HOME/homehub-backup.XXXXXXXX")
-printf '%s\n' "$backup"
-sudo systemctl stop homehub
-test -s sensors.db && sqlite3 -readonly sensors.db ".backup '$backup/sensors.db'"
-sqlite3 -readonly "$backup/sensors.db" 'PRAGMA quick_check;'
-cp -p .env "$backup/"
-git rev-parse HEAD > "$backup/revision"
+Keep private configuration in the ignored `.env` file in the project root and restrict it to the service account with `chmod 600 .env`. Use the names in [the settings template](../.env.example). Keep the Google service account key outside `src/static`. A browser can read files in that directory, including `js/constants.js`. Replace any credentials that have been exposed. Remove unused traffic tile keys.
+
+For a clean checkout, use `git pull --ff-only` on the intended branch. Stop on any Git error and resolve it before restarting the service. Avoid automatic stash and reapply steps on the running installation. A conflicted JavaScript file can prevent dashboard startup even when the backend responds.
+
+### One-time migration from a conflicted checkout
+
+The [Pi upgrade helper](../tools/upgrade-live-sensors.sh) handles a failed stash reapplication with a deleted-by-us `sensors.db` and both sides editing `src/static/js/constants.js`. It also accepts a clean checkout or just the local JavaScript change. Other tracked changes stop the upgrade. Run from the service directory on `main` as the Pi user. The helper assumes a service named `homehub` and port 8000.
+
+**This permanently deletes the working copy of `sensors.db` and its sidecars without a backup.** The helper saves any changed JavaScript in a private directory under the user's home, restores the release code, restarts the service and checks the served scripts. It leaves `.env`, previous Git stashes and custom database paths alone. Move supported private settings to `.env` locally. Never reapply the conflicted stash to the running dashboard.
+
+After this release has reached `main`, use the following commands. For a test deployment, substitute `perf/live-sensors` for `main` in the branch assignment.
+
+```bash
+branch=main
+git fetch origin "refs/heads/${branch}:refs/remotes/origin/$branch" &&
+git show "origin/${branch}:tools/upgrade-live-sensors.sh" | bash -s -- --delete-sensors-db "$branch"
 ```
 
-Verify that the backup exists and reports `ok`. Keep the service-account key and original photos safe separately. If backup fails, restart the old service and resolve the error before continuing. Install the new code in a clean checkout, retaining the old checkout for rollback. Avoid overwriting an existing database or environment file. Restore the backup to the configured path if absent before starting the new service. Use `sqlite3 -readonly sensors.db 'PRAGMA quick_check;'` again.
-
-Compare existing settings against [the template](../.env.example). Existing values win over defaults. Check `MQTT_SAVE_THROTTLE`, the kiosk and photo intervals, coordinates, Todoist project IDs, HTTP bind address and remote access. Remove obsolete traffic tile keys from the local configuration. Disable any unused external key in its provider console. Previously committed secrets or data remain in Git history.
+Reload Chromium once the script verifies the dashboard files. If the kiosk starts at boot, rebooting the Pi will also reload it.
 
 ## Installation
 
-Install Python 3.11 or newer, virtual environment support, Chromium, curl, SQLite and Mosquitto. On a new Raspberry Pi OS installation with the repository already present, run
+Install Python 3.11 or newer, virtual environment support, Chromium, curl and Mosquitto. On a new Raspberry Pi OS installation with the repository already present, run
 
 ```sh
 cd /home/pi/home-hub
@@ -48,7 +52,7 @@ curl -fsS http://127.0.0.1:8000/api/config
 curl -sS http://127.0.0.1:8000/health
 ```
 
-`/health` returns 503 during an MQTT outage. The dashboard still works. Confirm that diagnostics show the expected sensors, database and source statuses. Check `journalctl -u homehub -n 50` for startup errors. To roll back, stop the new service, restore the previous checkout, service file, environment and verified backup at the configured paths, reload systemd and start the old service.
+`/health` returns 503 during an MQTT outage. The dashboard still works. Confirm that diagnostics show the expected sensors, MQTT connection and source statuses. Check `journalctl -u homehub -n 50` for startup errors. To roll back, stop the new service, restore the previous checkout, service file and environment, reload systemd and start the old service.
 
 ## Chromium startup
 

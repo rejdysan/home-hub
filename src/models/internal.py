@@ -18,7 +18,7 @@ class SensorStatus:
 
 @dataclass
 class SensorReading:
-    """A sensor reading from the database."""
+    """The latest MQTT value and its reception time in UTC."""
 
     sensor: str
     prop: str

@@ -1,6 +1,6 @@
 # Operating Home Hub
 
-The dashboard follows Europe/Prague time. The three mode boundaries in `.env` are local 24-hour times. Morning and day share the same header and calendar. The two central tiles change automatically. Night leaves the clock and date visible while the Pi keeps collecting readings.
+The dashboard follows Europe/Prague time. The three mode boundaries in `.env` are local 24-hour times. Morning and day share the same header and calendar. The two central tiles change automatically. Night leaves the clock and date visible while the Pi keeps the latest readings in memory. A service restart clears them until the sensors report again.
 
 ## Wall display
 

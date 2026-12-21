@@ -65,7 +65,7 @@ function labels() {
 function render(topic, now = new Date()) {
     if (mode === 'night' || document.hidden) return;
     const needs = (key) => topic === 'initial' || topic === key;
-    if (needs('health') || needs('feeds')) renderHealth(data);
+    if (needs('health')) renderHealth(data);
     if (needs('metrics')) renderMetrics(data);
     if (needs('feeds')) labels();
     if (needs('nameday')) text($('nameday'), data.nameday ? 'Name day · ' + data.nameday : '');

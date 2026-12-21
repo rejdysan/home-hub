@@ -3,12 +3,11 @@
 import asyncio
 import math
 import socket
-import sqlite3
 import time
 
 import psutil
 
-from src import database, mqtt_handler
+from src import mqtt_handler
 from src.config import config
 from src.core.schedule import interval, mode, wait
 from src.core.state import state
@@ -45,7 +44,6 @@ def network():
 def health():
     return {
         "mqtt": mqtt_handler.mqtt_connected,
-        "database": state.storage_ok and database.database_ready(),
         "network": bool(network()),
     }
 
@@ -127,8 +125,4 @@ def diagnostics():
         processes = process_totals()
     except (OSError, psutil.Error):
         processes = []
-    try:
-        db = database.get_database_stats()
-    except (OSError, sqlite3.Error):
-        db = {}
-    return {"processes": processes, "interfaces": network(), "db": db}
+    return {"processes": processes, "interfaces": network()}

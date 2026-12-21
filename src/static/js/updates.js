@@ -55,7 +55,6 @@ export function renderHealth(data) {
     if (!data.connected) issues.push('Reconnecting');
     else if (data.health) {
         if (!data.health.mqtt) issues.push('Sensors offline');
-        if (!data.health.database || data.feeds?.storage?.status === 'error') issues.push('Storage error');
         if (!data.health.network) issues.push('Network offline');
     }
     const label = $('health');

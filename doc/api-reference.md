@@ -6,9 +6,9 @@ The default base URL is `http://127.0.0.1:8000`. All routes, including photo fil
 | --- | --- |
 | `GET /` | Dashboard. Add `?kiosk=1` for a hands-free wall display or `?kiosk=0` for interactive controls |
 | `GET /diagnostics` | Separate diagnostics screen |
-| `GET /health` | 200 when MQTT and SQLite are available, 503 otherwise. Includes network status and display count |
+| `GET /health` | 200 when MQTT is connected, 503 otherwise. Includes network status and display count |
 | `GET /api/config` | Mode start times and rotation periods in milliseconds |
-| `GET /api/diagnostics` | Mode, uptime, recent host samples, process groups, interfaces, feed status, device ages, storage, photo progress and recent failures |
+| `GET /api/diagnostics` | Mode, uptime, recent host samples, process groups, interfaces, feed status, device ages, photo cache size and progress and recent failures |
 | `GET /api/photos/next` | Photo metadata including `url` and `backdrop`, or `photo: null` with `loaded`, `ready` and `pending` |
 | `GET /photos/{name}` | Display JPEG or blurred JPEG for a known cache ID, otherwise 404 |
 | `WS /ws` | Same-origin, server-to-browser updates |
@@ -23,7 +23,7 @@ Later messages use `type` and `data`. Replace the matching snapshot for all topi
 {"type":"sensors","data":[{"sensor":"balcony","prop":"temperature","temp":0.0,"ts":"2026-01-15T08:30:00+00:00"}]}
 ```
 
-Sensor availability updates on online/offline transitions. Diagnostics supply current ages. Source metadata includes `status`, last successful Unix time, elapsed milliseconds and the active interval when applicable. Status values include `ready`, `partial`, `paused`, `disabled` and `error`.
+The server keeps only the latest reading per sensor and property in memory. It batches changed values over 250 ms. Reconnecting clients receive these values in their initial snapshot. A service restart clears the readings until MQTT delivers new messages. Sensor availability updates on online/offline transitions. Diagnostics supply current ages. Source metadata includes `status`, last successful Unix time, elapsed milliseconds and the active interval when applicable. Status values include `ready`, `partial`, `paused`, `disabled` and `error`.
 
 The `metrics` topic reports whole percentages for total CPU, RAM and root filesystem usage and whole degrees Celsius for CPU temperature. A missing or null value means unavailable. The server sends a new snapshot only when a displayed reading changes.
 

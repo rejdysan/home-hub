@@ -1,6 +1,6 @@
 # Home Hub
 
-Home Hub is a Raspberry Pi dashboard for a household in Prague. A single FastAPI service collects Pico sensor readings, keeps a SQLite history and feeds a Chromium kiosk over WebSocket. The browser uses native JavaScript modules and local CSS.
+Home Hub is a Raspberry Pi dashboard for a household in Prague. A single FastAPI service keeps the latest Pico readings in memory and feeds a Chromium kiosk over WebSocket. After a restart, each room shows a dash until its next MQTT reading. The browser uses native JavaScript modules and local CSS.
 
 | Prague time by default | Display |
 | --- | --- |
@@ -26,7 +26,7 @@ python main.py
 
 Open [the dashboard](http://127.0.0.1:8000/) or [diagnostics](http://127.0.0.1:8000/diagnostics) on the same machine. The app can start without the MQTT broker. Private integrations need their own credentials in `.env`. See the [settings template](.env.example).
 
-**Upgrading an existing Pi** — [Back up the sensor database first](doc/deployment.md#upgrade-an-existing-pi). The database leaves version control in this release. Review older interval and bind settings, which override the defaults.
+[Upgrading an existing Pi](doc/deployment.md#upgrade-an-existing-pi) covers local credentials and older sensor files. Keep passwords in the Pi’s ignored `.env` file. Dashboard JavaScript is visible to the browser.
 
 ## Tests
 
@@ -49,7 +49,7 @@ Set `HUB_PREVIEWS` to an existing output directory to write screenshots. The opt
 ## Documentation
 
 - [Operation](doc/OVERVIEW.md) and [Pi deployment](doc/deployment.md)
-- [Architecture](doc/architecture.md), [backend](doc/backend.md) and [storage](doc/database.md)
+- [Architecture](doc/architecture.md) and [backend settings](doc/backend.md)
 - [HTTP and WebSocket API](doc/api-reference.md) and [frontend](doc/frontend.md)
 - [Pico setup and wiring](doc/iot-devices/setup.md)
 
