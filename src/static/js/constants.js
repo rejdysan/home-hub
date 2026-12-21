@@ -1,3 +1,6 @@
+import { format } from './clock.js';
+export { zone, format, clock, dayLabel } from './clock.js';
+
 export const defaults = {
     morning_mode_start: '05:30',
     day_mode_start: '08:00',
@@ -15,14 +18,9 @@ export function node(tag, name = '', value = '') {
     el.textContent = value;
     return el;
 }
-export const zone = 'Europe/Prague';
-export const format = (options, locale = 'en-GB') =>
-    new Intl.DateTimeFormat(locale, { timeZone: zone, ...options });
-export const clock = format({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const iso = format({ year: 'numeric', month: '2-digit', day: '2-digit' }, 'sv-SE');
 export const dateKey = (d) => iso.format(d);
 export const shortDay = format({ weekday: 'short' });
-export const dayLabel = format({ weekday: 'long', day: 'numeric', month: 'long' });
 export const atNoon = (day) => new Date(day + 'T12:00Z');
 export function offset(day, n) {
     const d = atNoon(day);
